@@ -28,7 +28,7 @@ same two folders. `install.bat` and `install.sh` still work if you prefer to cop
 
 - **Windows 10 or 11** (64-bit) and a graphics card with OpenGL 3.3, **or a Steam Deck** (SteamOS 3; see
   [Steam Deck / SteamOS](#steam-deck--steamos))
-- **Your own disc images:** all four discs of the game, USA version (see [Supported discs](#supported-discs))
+- **Your own disc images:** all four discs of one edition (see [Supported discs](#supported-discs))
 - **The asset pack** for your game, from [feremaster.us/downloads](https://feremaster.us/downloads)
   (see [Asset packs](#asset-packs))
 - **Free disk space:** about 21 GB for Fear Effect, 33 GB for Fear Effect 2, plus room for the archive while you
@@ -123,14 +123,16 @@ Desktop Mode.
 | Game | Version | Disc serials |
 |---|---|---|
 | Fear Effect | USA | SLUS-00920, SLUS-01056, SLUS-01057, SLUS-01058 |
+| Fear Effect | Europe | SLES-02166, SLES-12166, SLES-22166, SLES-32166 |
 | Fear Effect 2: Retro Helix | USA **v1.1** | SLUS-01266, SLUS-01275, SLUS-01276, SLUS-01277 |
+| Fear Effect 2: Retro Helix | Europe | SLES-03386, SLES-13386, SLES-23386, SLES-33386 |
 
 - **Works:** BIN/CUE, or raw `.bin` / `.img` files (2352-byte sectors), as made by redump-style dumping tools.
 - **Checked before the game is built:** each data track's size and CRC32 must match the Redump image of that
   disc (Fear Effect USA, and Fear Effect 2 USA v1.1). A short, damaged or different dump is refused.
 - **Doesn't work:** a 2048-byte `.iso`, because it lacks the audio and movie data. Convert `.chd`, `.pbp` and
   `.ecm` images to BIN/CUE first.
-- **Not supported:** other regions and Fear Effect 2 v1.0. The installer tells you if it finds one.
+- **Not supported:** other regions (including other European catalogue numbers) and Fear Effect 2 v1.0. The installer tells you if it finds one. A set has to be one edition: four USA discs, or four Europe discs.
 
 ## Asset packs
 
@@ -139,8 +141,8 @@ Drive links:
 
 | Game | Download | Size | SHA-256 |
 |---|---|---:|---|
-| Fear Effect | [`fe1-assets-2026-11-13-f3c5ece.7z`](https://drive.google.com/file/d/1k_6z9l4Rae3eXTpGvgdYS8Tf48yebKoV/view?usp=sharing) | 15.2 GB | `BB56C00A78BC83F135424E9DD62437E93B94F784C36155CC6164A8C01DCF0E01` |
-| Fear Effect 2: Retro Helix | [`fe2-assets-2026-11-13-f3c5ece.7z`](https://drive.google.com/file/d/1zA3IIyikUYEVd7MYbpphT8mURIhHn021/view?usp=sharing) | 22.6 GB | `644C98DC35F86AB8CBC75B703B1E1211BFAFA808618E6F21E4BE62BFE4D441FB` |
+| Fear Effect | `fe1-assets-2026-12-06-8e41304.7z` | 15.3 GB | `900579D17CDE8944866F21BACF7BE4E595C98B46F7B15032B69BF7FB19677265` |
+| Fear Effect 2: Retro Helix | `fe2-assets-2026-12-06-8e41304.7z` | 22.6 GB | `178476B798E83135500904DD0321687D9B0FE265C499972B0C4132FF79837DE2` |
 
 Google Drive warns that it can't scan files this large for viruses: choose **Download anyway**.
 

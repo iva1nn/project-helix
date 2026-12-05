@@ -116,6 +116,7 @@ int movie_piece_last_column(int x0, int x1, int y0, int y1); /* game_fe2.c */
  * fix): where the picture lies in VRAM (mattes) */
 void movie_piece_vertices(int nv, const int *x, const int *y, const int *u, const int *v, int tx, int ty);
 int movie_bg_rect(float *r); /* game_fe2.c: this pass's movie picture in VRAM (native x0, y0, x1, y1); 0 = not known */
+int movie_view_span(int fb, int *y0, int *y1); /* game_fe2.c: VRAM y of the movie picture in framebuffer fb; 0 = not seen */
 extern int controls_directional; /* camera-relative controls (controls.c), on by default */
 void controls_frame(void);
 void controls_init(void); /* the observer on the player's animation state machine (boot_exe) */

@@ -7,6 +7,7 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 #include "hw.h"
 #include "ui.h"
@@ -18,7 +19,12 @@
 UiGl ui_gl;
 
 #define ATLAS 1024
-typedef struct { stbtt_bakedchar ch[96]; GLuint tex; float px; int ok; } Font;
+#define BODY_ATLAS 2048
+#define NASCII 96
+#define NLATIN 224 /* 32..255, the accented letters the Europe dialogue fonts keep in the ASCII slots */
+#define NEXTRA 2   /* Œ œ, outside Latin-1 */
+static const int extra_cp[NEXTRA] = {0x0152, 0x0153};
+typedef struct { stbtt_packedchar ch[NLATIN + NEXTRA]; GLuint tex; float px; int atlas, latin, ok; } Font;
 static Font fonts[UI_FONTS];
 static GLuint prog, vao, vbo, white;
 static GLint u_size;
@@ -60,7 +66,31 @@ static unsigned char *read_file(const char *path, long *size) {
     return d;
 }
 
-static int load_font(Font *fn, const char *name, float px) {
+static int utf8_next(const char **ps) {
+    const unsigned char *p = (const unsigned char *)*ps;
+    if (!*p) return 0;
+    if (*p < 0x80) { *ps += 1; return *p; }
+    if ((*p & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+        int c = (*p & 31) << 6 | (p[1] & 63); *ps += 2; return c;
+    }
+    if ((*p & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+        int c = (*p & 15) << 12 | (p[1] & 63) << 6 | (p[2] & 63); *ps += 3; return c;
+    }
+    *ps += 1;
+    return '?';
+}
+
+static int glyph_of(const Font *fn, int cp) {
+    int n = fn->latin ? NLATIN : NASCII;
+    if (cp >= 32 && cp < 32 + n) return cp - 32;
+    if (fn->latin) {
+        if (cp == 0x0152) return NLATIN;
+        if (cp == 0x0153) return NLATIN + 1;
+    }
+    return -1;
+}
+
+static int load_font(Font *fn, const char *name, float px, int latin) {
     char p[1200];
     char *base = SDL_GetBasePath();
     char d[3][1100];
@@ -79,14 +109,33 @@ static int load_font(Font *fn, const char *name, float px) {
         ttf = read_file(p, &size);
         if (!ttf) return 0;
     }
-    unsigned char *bmp = calloc(ATLAS * ATLAS, 1);
-    int r = stbtt_BakeFontBitmap(ttf, 0, px, bmp, ATLAS, ATLAS, 32, 96, fn->ch);
+    fn->latin = latin;
+    fn->atlas = latin ? BODY_ATLAS : ATLAS;
+    unsigned char *bmp = calloc((size_t)fn->atlas * (size_t)fn->atlas, 1);
+    stbtt_pack_context spc;
+    stbtt_pack_range range[2];
+    memset(range, 0, sizeof range);
+    range[0].font_size = px;
+    range[0].first_unicode_codepoint_in_range = 32;
+    range[0].num_chars = latin ? NLATIN : NASCII;
+    range[0].chardata_for_range = fn->ch;
+    if (latin) {
+        range[1].font_size = px;
+        range[1].array_of_unicode_codepoints = (int *)extra_cp;
+        range[1].num_chars = NEXTRA;
+        range[1].chardata_for_range = fn->ch + NLATIN;
+    }
+    int began = bmp && stbtt_PackBegin(&spc, bmp, fn->atlas, fn->atlas, 0, 1, 0);
+    if (began) {
+        stbtt_PackFontRanges(&spc, ttf, 0, range, latin ? 2 : 1);
+        stbtt_PackEnd(&spc);
+    }
     free(ttf);
-    if (r == 0) { free(bmp); return 0; }
+    if (!began) { free(bmp); return 0; }
     glGenTextures(1, &fn->tex);
     glBindTexture(GL_TEXTURE_2D, fn->tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, ATLAS, ATLAS, 0, GL_RED, GL_UNSIGNED_BYTE, bmp);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, fn->atlas, fn->atlas, 0, GL_RED, GL_UNSIGNED_BYTE, bmp);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -125,8 +174,8 @@ static int init(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 1, 1, 0, GL_RED, GL_UNSIGNED_BYTE, &one);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     int fe1 = !strcmp(FE_GAME, "fe1");
-    load_font(&fonts[UI_TITLE], fe1 ? "SpecialElite-Regular.ttf" : "BarlowCondensed-Bold.ttf", 96.0f);
-    load_font(&fonts[UI_BODY], fe1 ? "SpecialElite-Regular.ttf" : "BarlowCondensed-SemiBold.ttf", 64.0f);
+    load_font(&fonts[UI_TITLE], fe1 ? "SpecialElite-Regular.ttf" : "BarlowCondensed-Bold.ttf", 96.0f, 0);
+    load_font(&fonts[UI_BODY], fe1 ? "SpecialElite-Regular.ttf" : "BarlowCondensed-SemiBold.ttf", 64.0f, 1);
     ready = fonts[UI_BODY].ok ? 1 : -1;
     return ready > 0;
 }
@@ -180,11 +229,11 @@ float ui_text_width(int font, float size, const char *s) {
     Font *fn = fonts[font].ok ? &fonts[font] : &fonts[UI_BODY];
     if (!fn->ok) return 0;
     float x = 0, y = 0, scale = size / fn->px;
-    for (; *s; s++) {
-        int c = (unsigned char)*s;
-        if (c < 32 || c >= 128) c = '?';
+    while (*s) {
+        int cp = utf8_next(&s), gi = glyph_of(fn, cp);
+        if (gi < 0) gi = glyph_of(fn, '?');
         stbtt_aligned_quad q;
-        stbtt_GetBakedQuad(fn->ch, ATLAS, ATLAS, c - 32, &x, &y, &q, 1);
+        stbtt_GetPackedQuad(fn->ch, fn->atlas, fn->atlas, gi, &x, &y, &q, 1);
     }
     return x * scale;
 }
@@ -195,11 +244,11 @@ float ui_text(int font, float x, float y, float size, uint32_t rgba, const char 
     if (!fn->ok) return 0;
     float scale = size / fn->px;
     float cx = 0, cy = fn->px * 0.78f; /* baseline below the top */
-    for (; *s; s++) {
-        int c = (unsigned char)*s;
-        if (c < 32 || c >= 128) c = '?';
+    while (*s) {
+        int cp = utf8_next(&s), gi = glyph_of(fn, cp);
+        if (gi < 0) gi = glyph_of(fn, '?');
         stbtt_aligned_quad q;
-        stbtt_GetBakedQuad(fn->ch, ATLAS, ATLAS, c - 32, &cx, &cy, &q, 1);
+        stbtt_GetPackedQuad(fn->ch, fn->atlas, fn->atlas, gi, &cx, &cy, &q, 1);
         quad(x + q.x0 * scale, y + q.y0 * scale, x + q.x1 * scale, y + q.y1 * scale, q.s0, q.t0, q.s1, q.t1, rgba, fn->tex);
     }
     return cx * scale;

@@ -49,7 +49,49 @@
     }
    }
   },
-  "exe_sha1": "5199f3064277768b9144d0bd4602f6922f718f53"
+  "exe_sha1": "5199f3064277768b9144d0bd4602f6922f718f53",
+  "also": [
+   {
+    "version": "Europe",
+    "exe_sha1": "f7a4a434e84205347086423ce974bc86c09793b3",
+    "discs": {
+     "1": {
+      "serial": "SLES-02166",
+      "files": {
+       "/SLES_021.66": "f7a4a434e84205347086423ce974bc86c09793b3",
+       "/OVERLAY/GSHELL.OVR": "4b701dc28b7cb764d3e65264074eb149d8de6b97",
+       "/OVERLAY/LOCA.OVR": "ccdad3194db3f0ec1f620979f589e3cc1cdc7ad3"
+      }
+     },
+     "2": {
+      "serial": "SLES-12166",
+      "files": {
+       "/SLES_121.66": "f7a4a434e84205347086423ce974bc86c09793b3",
+       "/OVERLAY/GSHELL.OVR": "4b701dc28b7cb764d3e65264074eb149d8de6b97",
+       "/OVERLAY/LOCD.OVR": "df4dda06631ca0038300cba04ca9a493304b7a09",
+       "/OVERLAY/LOCH.OVR": "6596654ecb3f5c8fe38a2615bec5e3070c4e394c"
+      }
+     },
+     "3": {
+      "serial": "SLES-22166",
+      "files": {
+       "/SLES_221.66": "f7a4a434e84205347086423ce974bc86c09793b3",
+       "/OVERLAY/GSHELL.OVR": "4b701dc28b7cb764d3e65264074eb149d8de6b97",
+       "/OVERLAY/LOCE.OVR": "b6d82e0472ba7406cd38f54607613628e1a62697"
+      }
+     },
+     "4": {
+      "serial": "SLES-32166",
+      "files": {
+       "/SLES_321.66": "f7a4a434e84205347086423ce974bc86c09793b3",
+       "/OVERLAY/GSHELL.OVR": "4b701dc28b7cb764d3e65264074eb149d8de6b97",
+       "/OVERLAY/LOCF.OVR": "9727c791f07584175085a2cefb9d7847ee8add3d",
+       "/OVERLAY/LOCG.OVR": "4c9c8785451f9e148f8ed3d4c857289562f0ebc4"
+      }
+     }
+    }
+   }
+  ]
  },
  "fe2": {
   "title": "Fear Effect 2: Retro Helix",
@@ -115,6 +157,62 @@
     }
    }
   },
-  "exe_sha1": "a5784ca239ccba595ab9e32139fc02ab040dad03"
+  "exe_sha1": "a5784ca239ccba595ab9e32139fc02ab040dad03",
+  "also": [
+   {
+    "version": "Europe",
+    "exe_sha1": "46942ed6fdb5012528ebb308c946f0699684767d",
+    "discs": {
+     "1": {
+      "serial": "SLES-03386",
+      "files": {
+       "/SLES_033.86": "46942ed6fdb5012528ebb308c946f0699684767d",
+       "/OVERLAY/CREDITS.OVR": "434f2f25789431bd4da5c2cb0a36b4ec56e48d8a",
+       "/OVERLAY/GSHELL.OVR": "21324a040efae63cadd04096c4f0d6bdf0fc34d1",
+       "/OVERLAY/LANG.OVR": "662d3ac0a86fa519412cea3ef7d1fe7b19a0e4f2",
+       "/OVERLAY/LOCA.OVR": "88669bb00361e1e7a10626dab8ef96c300ce464f",
+       "/OVERLAY/LOCC.OVR": "5e5070e7731f7c307430bb2970d9e0177bc4aa80",
+       "/OVERLAY/SWAP.OVR": "b25de218186e5d8acc3a34ea63364dfc259b811f"
+      }
+     },
+     "2": {
+      "serial": "SLES-13386",
+      "files": {
+       "/SLES_133.86": "46942ed6fdb5012528ebb308c946f0699684767d",
+       "/OVERLAY/CREDITS.OVR": "434f2f25789431bd4da5c2cb0a36b4ec56e48d8a",
+       "/OVERLAY/GSHELL.OVR": "21324a040efae63cadd04096c4f0d6bdf0fc34d1",
+       "/OVERLAY/LANG.OVR": "662d3ac0a86fa519412cea3ef7d1fe7b19a0e4f2",
+       "/OVERLAY/LOCB.OVR": "c267b120c7dfeba114bb00175b11e825ca398425",
+       "/OVERLAY/LOCH.OVR": "829f0a6d03f36ee023f050c78e4a71fb95cc9743",
+       "/OVERLAY/SWAP.OVR": "b25de218186e5d8acc3a34ea63364dfc259b811f"
+      }
+     },
+     "3": {
+      "serial": "SLES-23386",
+      "files": {
+       "/SLES_233.86": "46942ed6fdb5012528ebb308c946f0699684767d",
+       "/OVERLAY/CREDITS.OVR": "434f2f25789431bd4da5c2cb0a36b4ec56e48d8a",
+       "/OVERLAY/GSHELL.OVR": "21324a040efae63cadd04096c4f0d6bdf0fc34d1",
+       "/OVERLAY/LANG.OVR": "662d3ac0a86fa519412cea3ef7d1fe7b19a0e4f2",
+       "/OVERLAY/LOCE.OVR": "b0640b392c76ff294f0249658dd8ddc4262e13e1",
+       "/OVERLAY/LOCI.OVR": "e57c4442cce9c14521d6ffa4f30b19a81c9eb389",
+       "/OVERLAY/SWAP.OVR": "b25de218186e5d8acc3a34ea63364dfc259b811f"
+      }
+     },
+     "4": {
+      "serial": "SLES-33386",
+      "files": {
+       "/SLES_333.86": "46942ed6fdb5012528ebb308c946f0699684767d",
+       "/OVERLAY/CREDITS.OVR": "434f2f25789431bd4da5c2cb0a36b4ec56e48d8a",
+       "/OVERLAY/GSHELL.OVR": "21324a040efae63cadd04096c4f0d6bdf0fc34d1",
+       "/OVERLAY/LANG.OVR": "662d3ac0a86fa519412cea3ef7d1fe7b19a0e4f2",
+       "/OVERLAY/LOCD.OVR": "a08f4b926784504315a36f08616bd2a7c3c3fb61",
+       "/OVERLAY/LOCF.OVR": "6f87ed53dcfd2166bdb7061b278a479f2d396615",
+       "/OVERLAY/SWAP.OVR": "b25de218186e5d8acc3a34ea63364dfc259b811f"
+      }
+     }
+    }
+   }
+  ]
  }
 }

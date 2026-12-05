@@ -6,20 +6,18 @@
 #include <SDL2/SDL.h>
 #include "hw.h"
 #include "props.h"
+#include "addrs.h"
 
 #define SWAP_OVERLAY_ID 0x0000000Cu
-#define OVERLAY_BASE 0x800AF0C8u
-#define WANTED_DISC 0x80082E94u
+static uint32_t OVERLAY_BASE, WANTED_DISC, FE1_MODULE, FE1_WANTED_DISC;
 
 int opt_no_autoswap;
 
 /* Fear Effect 1 (SLUS-00920, 01056-01058) has the same disc check (FE1 0x8004CCD8 = FE2 0x8004F034): on a
  * mismatch it sets the module word (0x80082D6C) to 9, the swap screen, with the wanted disc at gp+0x604 */
-#define FE1_MODULE 0x80082D6Cu
-#define FE1_WANTED_DISC 0x80082BE8u
 #define FE1_SWAP_MODULE 9u
 
-static int is_fe1(void) { return !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9); }
+static int is_fe1(void) { return fe_is_fe1(); }
 static void standin_vblank(void);
 static int wait; /* frames the swap screen has been up with the drive idle (save states keep it) */
 
@@ -34,7 +32,7 @@ void game_vblank(void) {
                            (unsigned long long)frame_count);
         last = m;
     }
-    if (!fe1 && strncmp(game_serial, "SLUS-0126", 9) && strncmp(game_serial, "SLUS-0127", 9)) return;
+    if (!fe1 && !fe_is_fe2()) return;
     if (opt_no_autoswap || disc_count < 2) return;
     if (fe1 ? mem_r32(FE1_MODULE) != FE1_SWAP_MODULE : mem_r32(OVERLAY_BASE) != SWAP_OVERLAY_ID) { wait = 0; return; }
     int wanted = (int)(int8_t)mem_r8(fe1 ? FE1_WANTED_DISC : WANTED_DISC);
@@ -62,7 +60,7 @@ void game_vblank(void) {
 
 /* FE2 addresses; FE1 has the same player 0x28 bytes lower (FE1 0x8003BE94 = FE2 0x8003EBFC reads the frame
  * number) and libcd's StGetNext at 0x80061D3C (tools/match_code.py) */
-static uint32_t ST_GET_NEXT = 0x800659FCu, STR_FRAME_NO = 0x800A4FDCu, BUF_STRUCT0 = 0x800A4FB0u, BUF_STRUCT1 = 0x800A4FB4u;
+static uint32_t ST_GET_NEXT, STR_FRAME_NO, BUF_STRUCT0, BUF_STRUCT1;
 
 int remaster_on = 1;
 static char remaster_work[1024];
@@ -322,13 +320,35 @@ unsigned movie_shown_run(void) {
 }
 
 /* where this pass's movie picture lies in VRAM (scene mattes, models.c): from the 256-wide piece's vertices, the VRAM
- * x of the picture's column 0 and 320 and y of its rows 0 and 160 */
+ * x of the picture's column 0 and 320 and y of its rows 0 and 160.
+ * The same vertices say where the picture was drawn on the screen. USA puts the 160-line picture on display rows
+ * 40..200; Europe draws it 8 lines lower (48..208) inside the same 240-line display. The layout follows the quad,
+ * so the strips above and below it stay the HUD and the bottom of the movie is not drawn a second time. */
 static int piece_r = -1, piece_rx, piece_ry;
 static float bg_rect[4];
 static uint32_t bg_rect_serial;
 static int bg_rect_ok;
+static int movie_view_y0[2], movie_view_y1[2], movie_view_ok[2];
+int movie_view_span(int fb, int *y0, int *y1) {
+    fb &= 1;
+    if (!movie_view_ok[fb]) return 0;
+    *y0 = movie_view_y0[fb];
+    *y1 = movie_view_y1[fb];
+    return 1;
+}
 void movie_piece_vertices(int nv, const int *x, const int *y, const int *u, const int *v, int tx, int ty) {
     if (piece_r != 0) return;
+    int sy0 = y[0], sy1 = y[0];
+    for (int i = 1; i < nv; i++) {
+        if (y[i] < sy0) sy0 = y[i];
+        if (y[i] > sy1) sy1 = y[i];
+    }
+    if (sy1 - sy0 >= 120 && sy1 - sy0 <= 180) {
+        int slot = sy0 >= 256;
+        movie_view_y0[slot] = sy0;
+        movie_view_y1[slot] = sy1;
+        movie_view_ok[slot] = 1;
+    }
     int a = 0, b = 0, c = 0, d = 0; /* the vertices of the least and greatest column, row */
     for (int i = 1; i < nv; i++) {
         if (u[i] < u[a]) a = i;
@@ -565,9 +585,13 @@ static void movie_seek_hook(uint32_t sector) {
 }
 
 void game_init(const char *remaster_dir) {
-    int fe1 = is_fe1();
-    if (!fe1 && strncmp(game_serial, "SLUS-0126", 9) && strncmp(game_serial, "SLUS-0127", 9)) return;
-    if (fe1) { ST_GET_NEXT = 0x80061D3Cu; STR_FRAME_NO = 0x800A4FB4u; BUF_STRUCT0 = 0x80092F58u; BUF_STRUCT1 = 0x80092F5Cu; }
+    const FeAddrs *a = fe_addrs();
+    if (a) {
+        OVERLAY_BASE = a->overlay_base; WANTED_DISC = a->wanted_disc;
+        FE1_MODULE = a->module_word; FE1_WANTED_DISC = a->wanted_disc;
+        ST_GET_NEXT = a->st_get; STR_FRAME_NO = a->str_frame; BUF_STRUCT0 = a->buf0; BUF_STRUCT1 = a->buf1;
+    }
+    if (!a) return;
     fe_game = 1; /* the movie piece rule applies with or without the remaster */
     if (!remaster_dir || !hw_active) return;
     snprintf(remaster_work, sizeof remaster_work, "%s", remaster_dir);
@@ -602,6 +626,7 @@ void game_state_loaded(void) {
     buf_movie[0] = buf_movie[1] = -1; buf_frame[0] = buf_frame[1] = 0;
     buf_state[0] = buf_state[1] = 0;
     movie_fb_native[0] = movie_fb_native[1] = 0;
+    movie_view_ok[0] = movie_view_ok[1] = 0; /* the screen layout measures the next picture */
     fb_draw_frame[0] = fb_draw_frame[1] = fb_room_frame[0] = fb_room_frame[1] = -1; /* the screen layout: the game's next pass */
     /* 60 fps room movies: presentation only, not in the state. The picture in each buffer is set below; the sub-step
      * clock starts at the next pass (the window is held for two flips after a load anyway) */

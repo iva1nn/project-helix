@@ -43,26 +43,15 @@
  * DecDCTvlcSize 0x80057D08) with the same unchecked resume: the same fix there. */
 #include <stdlib.h>
 #include "hw.h"
+#include "addrs.h"
 
 int overlay_loaded(const char *name);
 int cdrom_find_file(const char *path, uint32_t *out_lba, uint32_t *out_size);
 void call_original(int idx);
 
-#define OVL_BASE 0x800AF0C8u
-#define TILE_PRESS 0x800B1CBCu
-#define TILE_STORE_AT 0x800B1DE8u   /* sw v1, 0(v0): order[count] = tile */
+static uint32_t OVL_BASE, TILE_PRESS, TILE_STORE_AT, TILE_COUNT, TILE_ORDER, DESC_LO, DESC_HI;
 #define TILE_STORE_WORD 0xAC430000u
-#define TILE_COUNT 0x800BA79Cu
-#define TILE_ORDER 0x800BB510u
 #define TILE_N 5
-#define DESC_LO 0x800BB3C8u         /* LOCA's actor descriptors (spawn table entries), constant data */
-#define DESC_HI 0x800BB500u
-
-#define VLC_FE2 0x8005BC20u          /* libpress DecDCTvlc(bitstream or 0 = go on, buffer, table) */
-#define VLC_CTX_FE2 0x8007E260u      /* its context while paused: +8 the last code, +0x10 output pointer, +0x20 end of
-                                      * the output, +0x30 where to go on (0 = at the end-code test) */
-#define VLC_FE1 0x80057D30u          /* FE1: the same routine and the same driver (0x800572CC, flag 0x80092F4B, */
-#define VLC_CTX_FE1 0x8007A1C8u      /* DecDCTvlcSize 0x80057D08) */
 #define VLC_ENTRY_WORD 0x23BDFFFCu   /* addi sp, sp, -4 */
 
 static int fe2, tile_idx = -1, vlc_idx = -1, dbg;
@@ -136,13 +125,18 @@ void gamefix_state_loaded(void) {
 }
 
 void gamefix_init(void) {
-    fe2 = !strncmp(game_serial, "SLUS-0126", 9) || !strncmp(game_serial, "SLUS-0127", 9);
-    int fe1 = !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9);
+    const FeAddrs *a = fe_addrs();
+    fe2 = a && !a->fe1;
+    int fe1 = a && a->fe1;
     dbg = getenv("FE_DBG_GAMEFIX") != 0;
+    if (a) {
+        OVL_BASE = a->overlay_base; TILE_PRESS = a->tile_press; TILE_STORE_AT = a->tile_store;
+        TILE_COUNT = a->tile_count; TILE_ORDER = a->tile_order; DESC_LO = a->desc_lo; DESC_HI = a->desc_hi;
+    }
     if (getenv("FE_NO_GAMEFIX")) { fe2 = 0; return; }
-    if (fe1 || fe2) { /* both games: the stale DecDCTvlc resume */
-        VLC = fe1 ? VLC_FE1 : VLC_FE2;
-        VLC_CTX = fe1 ? VLC_CTX_FE1 : VLC_CTX_FE2;
+    if (fe1 || fe2) {
+        VLC = a->vlc;
+        VLC_CTX = a->vlc_ctx;
         vlc_idx = hook_register_in("main", VLC, vlc_hook);
         if (vlc_idx < 0) LOG("gamefix: no function at %08X\n", VLC);
     }

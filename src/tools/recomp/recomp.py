@@ -724,6 +724,56 @@ class Program:
         print("wrote %d functions in %d files to %s" % (len(allf), len(files), outdir))
 
 
+def boot_path(disc):
+    """The PS-X EXE named by SYSTEM.CNF (SLUS_012.66, SLES_033.86, ...)."""
+    import re
+    cnf = disc.file("/SYSTEM.CNF").decode("latin-1", "replace")
+    m = re.search(r"BOOT\s*=\s*cdrom:\\*([^;\s]+)", cnf, re.I)
+    if not m:
+        sys.exit("SYSTEM.CNF has no BOOT path")
+    return "/" + m.group(1).replace("\\", "/").upper()
+
+
+def select_region(cfg, disc):
+    """The config's addresses are the USA exe. A `regions` entry supplies the Europe exe's addresses when the
+    disc's boot file is that exe (same bytes on every disc of the set, under that disc's serial)."""
+    import hashlib
+    boot = boot_path(disc)
+    exe = disc.file(boot)
+    if exe[:8] != b"PS-X EXE":
+        sys.exit("%s is not a PS-X EXE" % boot)
+    sha = hashlib.sha1(exe).hexdigest()
+    for reg in cfg.get("regions", []):
+        names = [reg["exe"].upper()] + [a.upper() for a in reg.get("exe_aliases", [])]
+        if boot not in names and sha != reg.get("exe_sha1"):
+            continue
+        out = dict(cfg)
+        for k, v in reg.items():
+            if k.startswith("_") or k in ("exe_aliases", "exe_sha1", "overlay_base"):
+                continue
+            out[k] = v
+        if "overlay_base" in reg:
+            out["overlays"] = []
+            for ov in cfg["overlays"]:
+                ov = dict(ov)
+                ov["base"] = reg["overlay_base"]
+                out["overlays"].append(ov)
+        out["exe"] = boot
+        print("region: %s (%s)" % (boot, sha[:12]))
+        return out, exe
+    if boot == cfg["exe"].upper():
+        print("region: %s (configured exe)" % boot)
+        return cfg, exe
+    try:
+        primary = disc.file(cfg["exe"])
+    except KeyError:
+        primary = None
+    if primary is not None and hashlib.sha1(primary).hexdigest() == sha:
+        print("region: %s (same exe as %s)" % (boot, cfg["exe"]))
+        return cfg, exe
+    sys.exit("this disc boots %s (sha1 %s), which this config does not support" % (boot, sha))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
@@ -734,7 +784,7 @@ def main():
     cfg = json.loads(Path(args.config).read_text())
     discs = [Disc(d) for d in args.disc]
     disc = discs[0]
-    exe = disc.file(cfg["exe"])
+    cfg, exe = select_region(cfg, disc)
     assert exe[:8] == b"PS-X EXE"
     pc0, _, t_addr, t_size = struct.unpack_from("<4I", exe, 0x10)
     main_img = Image("main", t_addr, exe[0x800:0x800 + t_size], "f")

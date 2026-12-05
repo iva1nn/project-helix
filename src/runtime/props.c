@@ -26,6 +26,7 @@
  *   shot f=F                                   a screen dump was taken at frame F */
 #include <stdlib.h>
 #include "hw.h"
+#include "addrs.h"
 #include "props.h"
 
 int props_dbg;
@@ -290,6 +291,10 @@ static void rooms_init(int fe1) {
     const char *e = getenv("FE_PROPS_ROOMS");
     if (!e) return;
     rg = fe1;
+    {
+        const FeAddrs *a = fe_addrs();
+        if (a) { RG[rg].area = a->area; RG[rg].zone = a->zone; RG[rg].change = a->room_change; RG[rg].logic = a->room_logic; }
+    }
     rooms_from = atoll(e);
     const char *c = strchr(e, ':');
     if (c) { rooms_every = atoll(++c); c = strchr(c, ':'); }
@@ -445,14 +450,15 @@ static int skin_hook(void) { uint32_t rec = R5; call_original(idx_skin); props_p
 void props_init(void) {
     const char *e = getenv("FE_DBG_PROPS");
     if (!e || !e[0]) return;
-    int fe1 = !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9);
-    if (!fe1 && strncmp(game_serial, "SLUS-0126", 9) && strncmp(game_serial, "SLUS-0127", 9)) return;
+    const FeAddrs *ad = fe_addrs();
+    int fe1 = ad && ad->fe1;
+    if (!ad) return;
     pf = fopen(e, "w");
     if (!pf) return;
     owner = calloc(0x200000 / 4, 1);
     props_dbg = 1;
-    uint32_t part_fn = fe1 ? 0x80025EDCu : 0x800275B4u, skin_fn = fe1 ? 0x80025FF0u : 0x800276FCu;
-    buf_word = fe1 ? 0x80087188u : 0x80085448u;
+    uint32_t part_fn = ad->part_fn, skin_fn = ad->skin_fn;
+    buf_word = ad->buf_word;
     idx_part = hook_index(part_fn);
     idx_skin = hook_index(skin_fn);
     hook_register(part_fn, part_hook); /* models_init registers its own hooks over these and forwards */

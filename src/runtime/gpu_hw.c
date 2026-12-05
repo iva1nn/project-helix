@@ -1070,8 +1070,10 @@ void hw_present(const GpuDisplay *d, int vx, int vy, int vw, int vh, int win_w, 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, pic_tex);
     glBindVertexArray(vao_empty);
-    /* FE2 rooms: the picture is 160 lines (display rows 40..200 of 240), the HUD lives in the strips above
-     * (fear meter, rows 16..40) and below (prompts and inventory, rows 200..222).
+    /* FE2 rooms: the picture is 160 lines. USA draws it on display rows 40..200, with the HUD in the strips
+     * above (fear meter, the 24 lines ending at the picture) and below (prompts and inventory, 22 lines from
+     * the picture's bottom). Europe draws the same 160 lines 8 lower (rows 48..208); the strips follow the quad
+     * (movie_view_span), or the bottom band would show the movie's last lines a second time.
      * Which screens get the layout (NOTES.md "Screen layout: which screens"): a 240-line display that shows a movie
      * picture, i.e. an STR movie streams (any video sector in the last 45 frames) OR the framebuffer on display holds
      * the room picture: the game's latest drawing into it (that vblank) drew the room from its movie buffers, at the
@@ -1085,17 +1087,30 @@ void hw_present(const GpuDisplay *d, int vx, int vy, int vw, int vh, int win_w, 
     int fb = d->y >= 200;
     int room_pic = !layout_old && fb_room_frame[fb] >= 0 && fb_room_frame[fb] == fb_draw_frame[fb] && fb_room_w[fb] == d->w;
     int layout = (movie || room_pic) && d->h == 240 && (hw_fill_mode == 1 || hw_fill_mode == 2) ? hw_fill_mode : 0;
+    /* where the game drew the picture in this framebuffer (USA 40..200; Europe follows its quad) */
+    int pic_top = 40, pic_bot = 200;
+    {
+        int y0, y1;
+        if (movie_view_span(fb, &y0, &y1)) {
+            int top = y0 - d->y, bot = y1 - d->y, h = bot - top;
+            if (top >= 16 && top <= 80 && h >= 120 && h <= 180 && bot <= d->h + 2) {
+                pic_top = top;
+                pic_bot = bot;
+            }
+        }
+    }
+    int pic_h = pic_bot - pic_top;
     {
         static int dbg = -1;
         if (dbg < 0) dbg = getenv("FE_DBG_LAYOUT") != 0;
         if (dbg) {
-            static char last[200];
-            char s[200];
+            static char last[240];
+            char s[240];
             int x1, y1, x2, y2, ox, oy;
             gpu_draw_area(&x1, &y1, &x2, &y2, &ox, &oy);
-            snprintf(s, sizeof s, "display %d,%d %dx%d draw area %d,%d-%d,%d movie stream %s, room picture in this buffer %s, layout %d",
+            snprintf(s, sizeof s, "display %d,%d %dx%d draw area %d,%d-%d,%d movie stream %s, room picture in this buffer %s, layout %d, picture rows %d..%d",
                      d->x, d->y, d->w, d->h, x1, y1, x2, y2, movie ? "on" : "off",
-                     room_pic ? "yes" : "no", layout);
+                     room_pic ? "yes" : "no", layout, pic_top, pic_bot);
             if (strcmp(s, last)) {
                 LOG("layout: frame %llu %s (last movie sector at frame %lld)\n", (unsigned long long)frame_count, s,
                     (long long)cdrom_last_movie_frame);
@@ -1105,7 +1120,7 @@ void hw_present(const GpuDisplay *d, int vx, int vy, int vw, int vh, int win_w, 
     }
     float line = (float)win_h / 224.0f;                       /* one PS1 line at the original size */
     float pxw = layout ? line * (4.0f / 3.0f) * 224.0f / (float)d->w : 0; /* one PS1 pixel, true shape */
-    float aspect = layout ? (float)d->w * pxw / (160.0f * line) : 0;
+    float aspect = layout ? (float)d->w * pxw / ((float)pic_h * line) : 0;
     int px = vx, py = vy, pw = vw, ph = vh, band = 0; /* the picture's rectangle in the window */
     if (layout == 1) {
         band = (int)(24.0f * line + 0.5f);
@@ -1121,7 +1136,7 @@ void hw_present(const GpuDisplay *d, int vx, int vy, int vw, int vh, int win_w, 
         if (ph > win_h) { ph = win_h; pw = (int)((float)ph * aspect); }
         px = (win_w - pw) / 2; py = (win_h - ph) / 2;
     }
-    if (layout) blit_vram((float)d->x, (float)d->y + 40, (float)d->w, 160, px, py, pw, ph, win_h);
+    if (layout) blit_vram((float)d->x, (float)d->y + pic_top, (float)d->w, (float)pic_h, px, py, pw, ph, win_h);
     else blit_vram((float)d->x, (float)d->y, (float)d->w, (float)d->h, vx, vy, vw, vh, win_h);
     if (fx) { /* the effects over the picture, then the HUD over them */
         fx_apply(px, py, pw, ph, win_w, win_h);
@@ -1133,16 +1148,17 @@ void hw_present(const GpuDisplay *d, int vx, int vy, int vw, int vh, int win_w, 
     if (layout == 1) {
         int hw4 = (int)((float)d->w * pxw);
         int hx = (win_w - hw4) / 2;
-        blit_vram((float)d->x, (float)d->y + 16, (float)d->w, 24, hx, 0, hw4, band, win_h);
-        blit_vram((float)d->x, (float)d->y + 200, (float)d->w, 22, hx, win_h - band, hw4, (int)(22.0f * line + 0.5f), win_h);
+        blit_vram((float)d->x, (float)d->y + (pic_top - 24), (float)d->w, 24, hx, 0, hw4, band, win_h);
+        blit_vram((float)d->x, (float)d->y + pic_bot, (float)d->w, 22, hx, win_h - band, hw4, (int)(22.0f * line + 0.5f), win_h);
     } else if (layout == 2) {
         /* half a line short on the picture side: the filtered edge would show the picture's first/last row */
-        int sh = (int)(31.5f * (float)ph / 160.0f + 0.5f);
+        int sh = (int)(31.5f * (float)ph / (float)pic_h + 0.5f);
+        int shift = pic_top - 40; /* USA's picture starts on row 40; Europe's quad sits lower */
         glUniform1i(u_key_loc, 1); /* the top strip (fear meter, crosshair): see-through */
-        blit_vram((float)d->x, (float)d->y + 8, (float)d->w, 31.5f, px, py, pw, sh, win_h);
-        hud_box_mask(pic_tex, d->x, d->y + 200, d->w, 32);
+        blit_vram((float)d->x, (float)d->y + 8 + shift, (float)d->w, 31.5f, px, py, pw, sh, win_h);
+        hud_box_mask(pic_tex, d->x, d->y + 200 + shift, d->w, 32);
         glUniform1i(u_key_loc, 2); /* the bottom strip: the boxes keep their black inside */
-        blit_vram((float)d->x, (float)d->y + 200.5f, (float)d->w, 31.5f, px, py + ph - sh, pw, sh, win_h);
+        blit_vram((float)d->x, (float)d->y + 200.5f + shift, (float)d->w, 31.5f, px, py + ph - sh, pw, sh, win_h);
         glUniform1i(u_key_loc, 0);
     }
     if (hw_overlay_draw) { ui_target_fbo = screen_fbo; hw_overlay_draw(win_w, win_h); } /* the port's menu, notices */

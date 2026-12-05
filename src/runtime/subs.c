@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <SDL2/SDL.h>
 #include "hw.h"
+#include "addrs.h"
 #include "ui.h"
 
 typedef struct {
@@ -15,15 +16,13 @@ typedef struct {
     uint32_t site[2];  /* return addresses of its two subtitle calls (first, second line) */
     int fe1;
 } SubsGame;
+static SubsGame *game;
 
-/* FE2: 8005A8D0 (after the flag test at 8005A9F8, byte 0x8007B914); FE1: 80056AAC (flag 0x80077804) */
-static const SubsGame FE2 = {0x8004AD48u, {0x8005A9D0u, 0x8005A9E8u}, 0};
-static const SubsGame FE1 = {0x80048C60u, {0x80056BC8u, 0x80056BECu}, 1};
-static const SubsGame *game;
+/* where the text routine writes its next glyph: FE2 the frame's glyph array at its count, FE1 a pointer */
 static int text_idx, dbg;
 
 #define MAXL 4
-typedef struct { char s[128]; int y; } Line;
+typedef struct { char s[384]; int y; } Line;
 static Line line[MAXL];
 static int nline;
 static uint64_t line_frame = ~0ull; /* the game frame that drew them */
@@ -33,10 +32,13 @@ extern void (*hw_overlay_draw)(int w, int h);
 int fonts_dialogue_char(int c);
 int ui_unavailable(void);
 
-/* where the text routine writes its next glyph: FE2 the frame's glyph array at its count, FE1 a pointer */
+/* where the text routine writes its next glyph: FE2 the frame's glyph array at its count, FE1 a pointer.
+ * Fear Effect 1 Europe keeps that pointer at gp+0x418 (the USA exe uses gp+0x428); the wrong word misses
+ * the quads, so the original line stays under the port's text. */
 static uint32_t next_glyph(void) {
-    if (game->fe1) return mem_r32(R28 + 0x428u);
-    uint32_t base = mem_r32(0x80082E48u + 4u * mem_r32(0x80085448u));
+    const FeAddrs *a = fe_addrs();
+    if (game->fe1) return mem_r32(R28 + a->glyph_gp);
+    uint32_t base = mem_r32(a->glyph_base + 4u * mem_r32(a->buf_word));
     return base + 40u * (uint32_t)(int32_t)(int16_t)mem_r16(R28 + 0x7C6u);
 }
 
@@ -45,7 +47,19 @@ static void keep(uint32_t s, int y) {
     if (nline == MAXL) return;
     Line *l = &line[nline];
     int n = 0;
-    for (int c; n < (int)sizeof l->s - 1 && (c = mem_r8(s + (uint32_t)n)) != 0; n++) l->s[n] = (char)fonts_dialogue_char(c);
+    for (uint32_t i = 0; n < (int)sizeof l->s - 4; i++) {
+        int c = mem_r8(s + i);
+        if (!c || i > 240) break;
+        int cp = fonts_dialogue_char(c);
+        if (cp < 32) cp = ' ';
+        if (cp < 0x80) l->s[n++] = (char)cp;
+        else if (cp < 0x800) { l->s[n++] = (char)(0xC0 | (cp >> 6)); l->s[n++] = (char)(0x80 | (cp & 63)); }
+        else {
+            l->s[n++] = (char)(0xE0 | (cp >> 12));
+            l->s[n++] = (char)(0x80 | ((cp >> 6) & 63));
+            l->s[n++] = (char)(0x80 | (cp & 63));
+        }
+    }
     while (n && l->s[n - 1] == ' ') n--;
     l->s[n] = 0;
     l->y = y;
@@ -72,9 +86,11 @@ static int text_hook(void) {
 }
 
 void subs_init(void) {
-    if (!strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9)) game = &FE1;
-    else if (!strncmp(game_serial, "SLUS-0126", 9) || !strncmp(game_serial, "SLUS-0127", 9)) game = &FE2;
-    else return;
+    const FeAddrs *a = fe_addrs();
+    if (!a) return;
+    static SubsGame live;
+    live.text_fn = a->text_fn; live.site[0] = a->sub0; live.site[1] = a->sub1; live.fe1 = a->fe1;
+    game = &live;
     dbg = getenv("FE_DBG_SUBS") != 0;
     text_idx = hook_index(game->text_fn);
     if (text_idx < 0) { game = 0; return; }

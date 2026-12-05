@@ -10,8 +10,11 @@
 #include "hw.h"
 #include "third_party/stb_truetype.h"
 #include "font_table.h"
+#include "font_eu.h"
+#include "addrs.h"
 
 #define NATL (int)(sizeof font_atlases / sizeof *font_atlases)
+#define NEU (int)(sizeof font_atlases_eu / sizeof *font_atlases_eu)
 #define NFACE (int)(sizeof font_faces / sizeof *font_faces)
 #define OVERHANG 3
 
@@ -20,17 +23,25 @@ static unsigned char *face_data[NFACE];
 static int face_state[NFACE]; /* 0 not tried, 1 loaded, -1 missing */
 static unsigned atlas_tex[NATL];
 static int atlas_scale[NATL];
+static unsigned eu_tex[NEU];
+static int eu_scale[NEU];
 
-static int game_is_fe1(void) { return !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9); }
+static int game_is_fe1(void) { return fe_is_fe1(); }
 
 static const FontAtlas *dialogue; /* the dialogue / subtitle font (face 1) last uploaded */
 
 const void *fonts_find(uint64_t hash) {
     int fe1 = game_is_fe1();
     for (int i = 0; i < NATL; i++)
-        if (font_atlases[i].hash == hash && font_atlases[i].fe1 == fe1) {
+        if (font_atlases[i].hash == hash && font_atlases[i].fe1 == (uint8_t)fe1) {
             if (font_atlases[i].face == 1) dialogue = &font_atlases[i];
             return &font_atlases[i];
+        }
+    /* Europe sheets whose pixels differ from the USA unpack (font_eu.h) */
+    for (int i = 0; i < NEU; i++)
+        if (font_atlases_eu[i].hash == hash && font_atlases_eu[i].fe1 == (uint8_t)fe1) {
+            if (font_atlases_eu[i].face == 1) dialogue = &font_atlases_eu[i];
+            return &font_atlases_eu[i];
         }
     return 0;
 }
@@ -73,6 +84,8 @@ static stbtt_fontinfo *face(int k) {
     LOG("fonts: %s not found (fonts\\ next to the exe), the game's own font stays\n", font_faces[k]);
     return 0;
 }
+
+stbtt_fontinfo *fonts_face(int k) { return face(k); }
 
 /* ------------------------------------------------------------------ the atlas */
 
@@ -374,8 +387,15 @@ static unsigned char *rebuild(const FontAtlas *fa, const uint8_t *idx, int S, in
 unsigned fonts_texture(const void *fav, int x, int y) {
     const FontAtlas *fa = fav;
     int i = (int)(fa - font_atlases);
+    unsigned *texs = atlas_tex;
+    int *scales = atlas_scale;
+    if (i < 0 || i >= NATL) {
+        i = (int)(fa - font_atlases_eu);
+        texs = eu_tex;
+        scales = eu_scale;
+    }
     int S = hw_scale < 2 ? 2 : hw_scale > 8 ? 8 : hw_scale;
-    if (atlas_tex[i] && atlas_scale[i] == S) return atlas_tex[i];
+    if (texs[i] && scales[i] == S) return texs[i];
     int W = fa->ww * 4, H = fa->h;
     uint8_t *idx = malloc((size_t)(W * H));
     for (int r = 0; r < H; r++)
@@ -400,8 +420,8 @@ unsigned fonts_texture(const void *fav, int x, int y) {
             fclose(f);
         }
     }
-    atlas_tex[i] = hw_tex_rgba(ow, oh, px, 0);
-    atlas_scale[i] = S;
+    texs[i] = hw_tex_rgba(ow, oh, px, 0);
+    scales[i] = S;
     free(px);
-    return atlas_tex[i];
+    return texs[i];
 }
