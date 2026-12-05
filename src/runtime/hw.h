@@ -71,10 +71,11 @@ void perf_add(int stage, uint64_t t0);
 /* 60 fps in-between frames (gpu_hw.c, NOTES.md "60 fps character animation") */
 extern int smooth_on;
 /* picture effects (gpu_hw.c, NOTES.md "Picture effects"): on / off and the fork's shader options */
-extern int fx_bloom, fx_vignette, fx_grain;
+extern int fx_bloom, fx_vignette, fx_grain, fx_crt;
 extern float fx_bloom_intensity, fx_bloom_threshold, fx_bloom_radius, fx_bloom_halo;
 extern float fx_vignette_strength, fx_vignette_start, fx_vignette_softness;
 extern float fx_grain_strength, fx_grain_rows, fx_grain_refresh;
+extern float fx_crt_curvature, fx_crt_scanline, fx_crt_mask, fx_crt_bright;
 void smooth_flip(void);                          /* gpu.c: the display moved to another buffer */
 void smooth_mesh_event(uint32_t pose);           /* models.c: a remodel is about to be drawn, its pose kept as id */
 void smooth_bg_mark(int tag);                    /* game_fe2.c: a 60 fps movie background is about to be drawn */
@@ -193,6 +194,8 @@ void game_vblank(void);
 void cheats_vblank(void);
 int cheats_load(const char *path);
 void cheats_enable(const char *name_part);
+int cheats_any_on(void);
+
 /* Recomp Achievements (runtime/ach.c) */
 void ach_init(void);
 void ach_frame(void);

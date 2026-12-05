@@ -54,6 +54,11 @@ One file per exe, **next to the exe** (`SDL_GetBasePath`), named after the game:
 | `grain_strength` | float | 1.00 | Grain amount. |
 | `grain_rows` | float | 640 | Grain size (rows of grain over the screen height). Not in the default file. |
 | `grain_refresh` | float | 24 | Grain pattern changes per second. Not in the default file. |
+| `crt` | 0 / 1 | 0 | CRT display filter over the whole frame (scanlines, aperture grille, barrel curvature), including the HUD. Meant for the original picture; off by default. |
+| `crt_curvature` | float | 0.15 | How much the CRT screen bows. Not in the default file. |
+| `crt_scanline` | float | 0.65 | Scanline strength (240 lines). Not in the default file. |
+| `crt_mask` | float | 0.40 | RGB aperture-grille strength. Not in the default file. |
+| `crt_bright` | float | 1.20 | Brightness lift to make up for the scanlines. Not in the default file. |
 | `loop_fade` | movie frames (15 per second), 0 = hard cut | 8 | Room loops: the end of the loop dissolves into its start over this many frames. The user runs 4. |
 | `audio_latency` | ms, 20-300 | 60 (Steam Deck 100) | Sound kept queued by the frame limiter. More rides out slow frames without a gap in the sound, at the cost of sound slightly behind the picture. Not in the default file. |
 | `scene_look` | a look name from actors.txt | `b` | Which tagged scene-actor lines draw (actors.txt `look=NAME`; the cog wheels' `b` (pre-rendered + HYPIR sprites, the user's pick, the default), `current` (the 5 Nov meshes), `a` (shader look), `c` (the dead soldiers' painted look); a name no line has, e.g. `off`, hides them all; with no `b` line in actors.txt `current`, with neither the first look it names). `Ctrl+F6` cycles the looks live in actors.txt order (b, current, a, c), `--scene-look NAME` and `FE_SCENE_LOOK` (wins over both) set it. Not in the default file. |
@@ -149,6 +154,7 @@ starts fullscreen. `--windowed`, `--fullscreen` and a `display` line win.
 | `--cd-speed N` | Loading speed (ini `cd_speed`). |
 | `--no-smooth` | Remodels at 30 fps (ini `smooth = 0`). |
 | `--no-fx` | No bloom, vignette or grain. |
+| `--crt` / `--no-crt` | CRT display filter on / off (ini `crt`). |
 | `--loop-fade N` | Room loop dissolve in movie frames, 0 = hard cut (ini `loop_fade`). |
 | `--scene-look NAME` | The scene actors' look (ini `scene_look`; actors.txt `look=`). |
 | `--no-movie-60fps` | 60 fps room movies at 15 fps (ini `movie_60fps = 0`). |
