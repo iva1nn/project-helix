@@ -72,6 +72,7 @@ static const char *const S[S_N][5] = {
     [S_VIGS] = {"Vignette strength", "Fuerza de la viñeta", "Forza della vignettatura", "Force de la vignette", "Vignette-Stärke"},
     [S_GRAIN] = {"Film grain", "Grano", "Grana", "Grain", "Filmkorn"},
     [S_GRAINS] = {"Grain strength", "Fuerza del grano", "Forza della grana", "Force du grain", "Kornstärke"},
+    [S_CRT] = {"CRT filter", "Filtro CRT", "Filtro CRT", "Filtre CRT", "CRT-Filter"},
     [S_ON] = {"on", "activado", "attivo", "activé", "an"},
     [S_OFF] = {"off", "desactivado", "disattivo", "désactivé", "aus"},
     [S_LAY1] = {"fill, HUD in bands", "lleno, HUD en bandas", "pieno, HUD a bande", "plein, HUD en bandes", "voll, HUD in Bändern"},
