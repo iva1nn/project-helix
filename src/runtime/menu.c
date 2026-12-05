@@ -309,11 +309,13 @@ static void row_change(int id, int d) {
     case X_CHEAT_HEALTH:
         cheat_health = !cheat_health;
         save_int("cheat_health", cheat_health);
+        if (cheat_health) ach_cheats_used();
         LOG("cheats: infinite health %s\n", onoff(cheat_health));
         break;
     case X_CHEAT_AMMO:
         cheat_ammo = !cheat_ammo;
         save_int("cheat_ammo", cheat_ammo);
+        if (cheat_ammo) ach_cheats_used();
         LOG("cheats: infinite ammo %s\n", onoff(cheat_ammo));
         break;
     default:
