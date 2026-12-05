@@ -25,6 +25,7 @@ extern char **environ;
 #define FFMPEG_EXE "ffmpeg"
 #endif
 #include "hw.h"
+#include "addrs.h"
 
 typedef struct {
     char name[64], path[1024];
@@ -101,8 +102,23 @@ int movies_load(const char *dir) {
     return nmovies;
 }
 
+/* Europe stores the same boot and logo movies at different file sectors (the files are the same
+ * length). The replacement index is the USA sector of each frame, so an Europe sector in one of
+ * those files is translated before the lookup. */
+static uint32_t europe_lba(uint32_t lba) {
+    if (!fe_europe()) return lba;
+    static const uint32_t fe1[][3] = {{187063, 15300, 186830}, {206873, 2700, 203876}};
+    static const uint32_t fe2[][3] = {{239369, 27008, 236666}, {236665, 2704, 263674}, {266377, 51008, 266378}};
+    const uint32_t (*t)[3] = fe_is_fe1() ? fe1 : fe2;
+    int n = fe_is_fe1() ? 2 : 3;
+    for (int i = 0; i < n; i++)
+        if (lba >= t[i][0] && lba < t[i][0] + t[i][1]) return lba - t[i][0] + t[i][2];
+    return lba;
+}
+
 /* movie and frame for a frame whose first sector is lba (file sector) */
 int movie_lookup(uint32_t lba, int *frame) {
+    lba = europe_lba(lba);
     for (int i = 0; i < nmovies; i++) {
         Movie *m = &movies[i];
         if (lba < m->lba0 || lba >= m->lba1 || !m->n) continue;

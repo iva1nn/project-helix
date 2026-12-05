@@ -74,8 +74,8 @@ extern int smooth_on;
 extern int fx_bloom, fx_vignette, fx_grain, fx_crt;
 extern float fx_bloom_intensity, fx_bloom_threshold, fx_bloom_radius, fx_bloom_halo;
 extern float fx_vignette_strength, fx_vignette_start, fx_vignette_softness;
-extern float fx_crt_curvature, fx_crt_scanline, fx_crt_mask, fx_crt_bright;
 extern float fx_grain_strength, fx_grain_rows, fx_grain_refresh;
+extern float fx_crt_curvature, fx_crt_scanline, fx_crt_mask, fx_crt_bright;
 void smooth_flip(void);                          /* gpu.c: the display moved to another buffer */
 void smooth_mesh_event(uint32_t pose);           /* models.c: a remodel is about to be drawn, its pose kept as id */
 void smooth_bg_mark(int tag);                    /* game_fe2.c: a 60 fps movie background is about to be drawn */
@@ -117,6 +117,7 @@ int movie_piece_last_column(int x0, int x1, int y0, int y1); /* game_fe2.c */
  * fix): where the picture lies in VRAM (mattes) */
 void movie_piece_vertices(int nv, const int *x, const int *y, const int *u, const int *v, int tx, int ty);
 int movie_bg_rect(float *r); /* game_fe2.c: this pass's movie picture in VRAM (native x0, y0, x1, y1); 0 = not known */
+int movie_view_span(int fb, int *y0, int *y1); /* game_fe2.c: VRAM y of the movie picture in framebuffer fb; 0 = not seen */
 extern int controls_directional; /* camera-relative controls (controls.c), on by default */
 void controls_frame(void);
 void controls_init(void); /* the observer on the player's animation state machine (boot_exe) */
@@ -193,6 +194,20 @@ void game_vblank(void);
 void cheats_vblank(void);
 int cheats_load(const char *path);
 void cheats_enable(const char *name_part);
+int cheats_any_on(void);
+
+/* Recomp Achievements (runtime/ach.c) */
+void ach_init(void);
+void ach_frame(void);
+void ach_save_state_loaded(void);
+void ach_memcard_loaded(void);
+void ach_cheats_used(void);
+void ach_on_text(uint32_t s);
+void ach_feed_text(const char *s);
+void ach_fire_named(const char *name);
+void ach_reset_fired(void);
+int ach_fired_n(void);
+const char *ach_fired_at(int i);
 void cdrom_init(void);
 uint8_t cdrom_read(uint32_t addr);
 void cdrom_write(uint32_t addr, uint8_t v);

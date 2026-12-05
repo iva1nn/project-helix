@@ -26,7 +26,9 @@
 #include <sys/stat.h>
 #include "port.h"
 #include "hw.h"
+#include "addrs.h"
 #include "state.h"
+#include "menu_i18n.h"
 
 #ifndef FE_BUILD_ID
 #define FE_BUILD_ID "unknown"
@@ -358,6 +360,7 @@ static int load_from(const char *path, int apply, char *err, size_t errn) {
     menu_state_loaded();
     state_loaded_frame = (int64_t)frame_count;
     frontend_state_loaded(path);
+    ach_save_state_loaded();
     LOG("state: loaded %s (%s, saved by build %s)\n", path, h.where, h.build);
 done:
     free(io.buf);
@@ -420,21 +423,21 @@ static void slot_notice(void) {
     char p[1100];
     slot_path(state_slot, p, sizeof p);
     FILE *f = fopen(p, "rb");
-    if (!f) { notice("State slot %d (empty)", state_slot); return; }
+    if (!f) { notice(T(S_ST_SLOT), state_slot); return; }
     fclose(f);
     char err[300];
     struct _stat64 st;
     char when[32] = "";
     if (!_stat64(p, &st)) strftime(when, sizeof when, "%d %b %H:%M", localtime(&st.st_mtime));
-    if (load_from(p, 0, err, sizeof err)) notice("State slot %d (%s)", state_slot, when);
-    else notice("State slot %d (%s, cannot be loaded)", state_slot, when);
+    if (load_from(p, 0, err, sizeof err)) notice(T(S_ST_WHEN), state_slot, when);
+    else notice(T(S_ST_BAD), state_slot, when);
 }
 
 void state_action(int which, int arg) {
     (void)arg;
     switch (which) {
     case 0:
-        if (menu_busy()) { notice("Close the menu to save a state"); break; }
+        if (menu_busy()) { notice("%s", T(S_ST_CLOSE)); break; }
         want_save = 1; want_save_slot = state_slot; want_save_since = (int64_t)frame_count;
         break;
     case 1: {
@@ -474,8 +477,8 @@ static void take_saves(int at_load) {
         char p[1100];
         slot_path(want_save_slot, p, sizeof p);
         want_save = 0;
-        if (save_to(p)) notice("State %d saved", want_save_slot);
-        else notice("State %d: could not be saved", want_save_slot);
+        if (save_to(p)) notice(T(S_ST_SAVED), want_save_slot);
+        else notice(T(S_ST_FAIL), want_save_slot);
     }
 }
 
@@ -513,7 +516,7 @@ void state_vblank(void) {
     }
     if (want_save && (int64_t)frame_count - want_save_since > 300) {
         want_save = 0;
-        notice("No state point here: the state was not saved");
+        notice("%s", T(S_ST_NOPOINT));
     }
     if (want_load[0]) {
         char p[1100], err[300];
@@ -522,13 +525,13 @@ void state_vblank(void) {
         if (!top_valid) return;
         if (!load_from(p, 0, err, sizeof err)) {
             FILE *f = fopen(p, "rb");
-            if (!f) notice("State slot %d is empty", state_slot);
-            else { fclose(f); notice("State cannot be loaded: %s", err); }
+            if (!f) notice(T(S_ST_EMPTY), state_slot);
+            else { fclose(f); notice(T(S_ST_ERR), err); }
             return;
         }
         load_from(p, 1, err, sizeof err);
         state_agent_loads++;
-        notice("State %d loaded", state_slot);
+        notice(T(S_ST_LOADED), state_slot);
         longjmp(top, 1); /* leave the running game's C frames; state_boot rebuilds the chain */
     }
     const char *e = getenv("FE_STATE_HASH"); /* determinism checks: hashes of RAM, VRAM and sound RAM per vblank */
@@ -542,7 +545,8 @@ void state_vblank(void) {
 }
 
 void state_init(void) {
-    vsync_fn = strcmp(FE_GAME, "fe1") ? 0x800665CCu : 0x8006290Cu;
+    const FeAddrs *a = fe_addrs();
+    vsync_fn = a ? a->vsync : 0;
     for (int i = 0; i < recomp_image_count; i++)
         if (recomp_images[i].is_overlay) { overlay_base = recomp_images[i].base; break; }
     if (hook_index(vsync_fn) < 0) { LOG("state: no VSync function at %08X: save states off\n", vsync_fn); vsync_fn = 0; return; }

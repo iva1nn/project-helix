@@ -102,7 +102,7 @@
     ],
     "label": "Building the game from your discs",
     "timeout": 10800,
-    "version": "6"
+    "version": "7"
   },
   "config": [
     {

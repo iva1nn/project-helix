@@ -14,5 +14,16 @@
   "asm_ranges": [["80057D30", "80058240"], ["800237F0", "80025424"]],
   "_asm_ranges_note": "found by tools/match_code.py against FE2's: libpress DecDCTvlc (exact), the model renderer (ends match FE2's)",
   "patchable_imm": ["80026CCC"],
-  "_patchable_imm_note": "boot module's next module (the remaster's test-start cheats patch it)"
+  "_patchable_imm_note": "boot module's next module (the remaster's test-start cheats patch it)",
+  "regions": [
+    {
+      "exe": "/SLES_021.66",
+      "exe_aliases": ["/SLES_121.66", "/SLES_221.66", "/SLES_321.66"],
+      "exe_sha1": "f7a4a434e84205347086423ce974bc86c09793b3",
+      "overlay_base": "800AF1E0",
+      "asm_ranges": [["80057E70", "80058380"], ["80023660", "80025294"]],
+      "patchable_imm": [],
+      "_note": "Europe (En,Es,It), SLES-02166. DecDCTvlc sits 0x140 bytes higher (its end is the entry point) and the model renderer 0x190 lower. Overlays load at 0x800AF1E0 (the word at 0x80010B10)."
+    }
+  ]
 }

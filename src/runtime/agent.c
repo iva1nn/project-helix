@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "hw.h"
+#include "addrs.h"
 #include "state.h"
 
 int agent_on;
@@ -49,6 +50,7 @@ static struct { uint64_t frame; int font, x, y; char s[64]; } texts[32];
 static int text_pos;
 
 void agent_text(uint32_t s, int font, int x, int y) {
+    ach_on_text(s);
     if (!agent_on) return;
     char t[64];
     int n = 0;
@@ -173,6 +175,25 @@ void agent_vblank(void) {
             FILE *f = fopen(line + 4, "wb");
             if (f) { fwrite(psx_ram, 1, PSX_RAM_SIZE, f); fclose(f); }
             printf(f ? "ok\n" : "err cannot write\n");
+        } else if (!strcmp(line, "ach")) {
+            printf("ok");
+            for (int i = 0, n = ach_fired_n(); i < n; i++) printf("%s%s", i ? "," : " ", ach_fired_at(i));
+            printf("\n");
+        } else if (!strcmp(line, "ach_reset")) {
+            ach_reset_fired();
+            printf("ok\n");
+        } else if (!strncmp(line, "ach_fire ", 9)) {
+            ach_fire_named(line + 9);
+            printf("ok\n");
+        } else if (!strncmp(line, "ach_text ", 9)) {
+            ach_feed_text(line + 9);
+            printf("ok\n");
+        } else if (sscanf(line, "disc %d", &len) == 1) {
+            if (len >= 1 && len <= 4) disc_current = len - 1;
+            printf("ok %d\n", disc_current + 1);
+        } else if (!strcmp(line, "hold_clear")) {
+            nholds = 0;
+            printf("ok\n");
         } else if (!strcmp(line, "quit")) {
             exit(0);
         } else printf("err unknown command\n");
@@ -201,8 +222,8 @@ static int fe2_text_probe(void) {
 }
 
 void agent_init(void) {
-    if (!agent_on || strcmp(FE_GAME, "fe2")) return;
-    static const uint32_t fns[] = {0x8004AA74u, 0x8004A7DCu, 0x8004A9E4u, 0x8004AC48u, 0x8004AC74u};
+    const FeAddrs *a = fe_addrs();
+    if (!agent_on || !a || a->fe1) return;
     for (int i = 0; i < 5; i++)
-        if (hook_index(fns[i]) >= 0) hook_register(fns[i], fe2_text_probe);
+        if (a->agent[i] && hook_index(a->agent[i]) >= 0) hook_register(a->agent[i], fe2_text_probe);
 }

@@ -20,12 +20,12 @@
 #include <math.h>
 #include <stdlib.h>
 #include "hw.h"
+#include "addrs.h"
 
 int overlay_loaded(const char *name);
 extern int texrep_on;
 
-#define LIST 0x800BA1A4u        /* the panel's sprite list: count byte, then a pointer to 28-byte elements */
-#define LOOP_WORD_AT 0x800B06C0u /* addiu a2, a2, 0x102: the cursor's x = 258 + 30 * column */
+static uint32_t LIST, LOOP_WORD_AT;
 #define LOOP_WORD 0x24C60102u
 
 /* the keys on the 8x picture: columns x0..x1 (picture pixels / 5 = PS1 pixels), rows y0..y1 (/ 8 + 40 = lines) */
@@ -36,7 +36,8 @@ static int fe2 = -1, off;
 
 static int panel_up(void) {
     if (fe2 < 0) {
-        fe2 = !strncmp(game_serial, "SLUS-01266", 10);
+        fe2 = fe_disc1();
+        if (fe2) { LIST = fe_addrs()->panel_list; LOOP_WORD_AT = fe_addrs()->panel_loop; }
         off = getenv("FE_NO_CODEPANEL") != 0;
     }
     if (!fe2 || off || !texrep_on || !overlay_loaded("LOCA") || mem_r32(LOOP_WORD_AT) != LOOP_WORD) return 0;

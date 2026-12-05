@@ -13,6 +13,7 @@
 #include <math.h>
 #include <SDL2/SDL.h>
 #include "hw.h"
+#include "addrs.h"
 #include "models.h"
 #include "props.h"
 #include "mlook.h"
@@ -676,13 +677,13 @@ static int skin_hook(void) {
 void models_init(const char *remaster_dir) {
     /* FE2: part 0x800275B4, skin part 0x800276FC, buffer word 0x80085448; FE1 (same record layout, no
      * lighting call): 0x80025EDC, 0x80025FF0, 0x80087188 */
-    int fe1 = !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9);
-    if (!fe1 && strncmp(game_serial, "SLUS-0126", 9) && strncmp(game_serial, "SLUS-0127", 9)) return;
+    const FeAddrs *a = fe_addrs();
+    if (!a) return;
     /* the collision is also the directional controls' wall guard (coll_wall_guard), with either renderer */
     if (remaster_dir) snprintf(game_dir, sizeof game_dir, "%s", remaster_dir);
     if (!remaster_dir || !hw_active) return;
-    uint32_t part_fn = fe1 ? 0x80025EDCu : 0x800275B4u, skin_fn = fe1 ? 0x80025FF0u : 0x800276FCu;
-    buf_word = fe1 ? 0x80087188u : 0x80085448u;
+    uint32_t part_fn = a->part_fn, skin_fn = a->skin_fn;
+    buf_word = a->buf_word;
     /* the data folder: <game>/models; a remaster work folder (development): models/host */
     snprintf(host_dir, sizeof host_dir, "%s/models/swap.txt", remaster_dir);
     FILE *t = fopen(host_dir, "r");
@@ -998,6 +999,8 @@ typedef struct {
     uint32_t next;            /* the same Inst's next pose (0 = none yet): the in-between's partner, no search */
     unsigned matte_tex;       /* a scene actor under a view's matte (actors.txt MATTE): its texture, 0 = none */
     int skin_dq;              /* a scene actor skinned with dual quaternions (actors.txt "skin=dq") */
+    int nb;                   /* bones drawn: the table's parts, or more with helper bones (0 = the parts) */
+    const struct ActorHelpers *hel; /* a scene actor's helper bones (actors.txt "helpers="): their pivots */
     float matte_rect[4];      /* ... and where the movie picture lies in VRAM (native x0, y0, x1, y1) */
     uint32_t colors[2048];
 } Pose;
@@ -1009,6 +1012,7 @@ typedef struct {
 #define MAXPOSE_OLD 128
 static Pose poses[MAXPOSE];
 static uint32_t pose_seq;
+static const float *helper_pivot(const struct ActorHelpers *h, int bone);
 static int crowd_old_ = -1;
 static int crowd_old(void) { if (crowd_old_ < 0) crowd_old_ = getenv("FE_CROWD_OLD") != 0; return crowd_old_; }
 static int pose_old(void) {
@@ -1033,6 +1037,7 @@ static uint32_t save_pose(Inst *in, float (*bones)[12], const uint8_t *ok, const
     s->next = 0;
     s->matte_tex = 0;
     s->skin_dq = 0;
+    s->nb = 0; s->hel = 0;
     /* the link: the Inst's previous pose (if still in the store) gets this one as its next */
     if (in->pose_last && in->pose_last != pose_seq) {
         Pose *p = POSE(in->pose_last);
@@ -2105,9 +2110,11 @@ void models_smooth_draw(uint32_t id, float t) {
     static float out[MAXPARTS][12];
     memcpy(out, a->bones, sizeof out);
     float h = a->h, ofx = a->ofx, ofy = a->ofy;
-    int ok = b != 0;
+    int ok = b != 0, nb = a->nb > m->nparts ? a->nb : m->nparts;
     for (int p = 0; p < m->nparts && ok; p++)
         if (a->ok[p] && b->ok[p]) ok = blend_bone(a->bones[p], b->bones[p], m->parts[p].jw, t, out[p]);
+    for (int p = m->nparts; p < nb && ok && a->hel; p++) /* helper bones: about their own pivots */
+        if (a->ok[p] && b->ok[p] && b->nb == a->nb) ok = blend_bone(a->bones[p], b->bones[p], helper_pivot(a->hel, p), t, out[p]);
     if (ok) {
         h += (b->h - h) * t; ofx += (b->ofx - ofx) * t; ofy += (b->ofy - ofy) * t;
     } else memcpy(out, a->bones, sizeof out);
@@ -2124,8 +2131,113 @@ void models_smooth_draw(uint32_t id, float t) {
     models_matte_tex = a->matte_tex;
     models_skin_dq = a->skin_dq;
     memcpy(models_matte_rect, a->matte_rect, sizeof models_matte_rect);
-    hw_mesh_draw(draw_mesh(m), &out[0][0], m->nparts, a->colors, a->nf, h, ofx, ofy);
+    hw_mesh_draw(draw_mesh(m), &out[0][0], nb, a->colors, a->nf, h, ofx, ofy);
     look_pop();
+}
+
+/* ------------------------------------------------------------------ helper bones (NOTES "Scene actors: helper bones")
+ * actors.txt "helpers=FILE" (models folder): bones beyond the table's parts, driven by them each frame, for a mesh
+ * weighted to them (the party cast's clavicles). The file:
+ *   HELPERS1
+ *   helper <bone> <parent> <driver> <px> <py> <pz> <start> <share> <cap> <carry> [arm <x> <y> <z>] [down <x> <y> <z>]
+ * bone: its index in the mesh's weights (above the table's parts, below 20); parent: the part it hangs from (the torso);
+ * driver: the part it follows (the upper arm, a child of parent); p: its pivot in the rest pose (model units). The
+ * lift: the angle between "down" (default 0 -1 0) and the driver's arm direction (default: from its joint to its first
+ * child's joint, in the rest pose) turned by the driver's rotation from the parent's rest frame. The helper turns by
+ * share x (lift - start) degrees, at most cap, never below 0, about the axis that carries the rest arm direction onto the
+ * current one (stays defined with the arm straight up), relative to its parent. carry 1: the driver's joint (and so the
+ * arm) rides on the helper's turn; its rotation stays as the pose gives it. tools/skin_ref.py: the same rule. */
+#define HELP_MAX 4
+typedef struct ActorHelpers {
+    char file[300];
+    int n, maxbone;
+    int bone[HELP_MAX], parent[HELP_MAX], driver[HELP_MAX], carry[HELP_MAX];
+    float P[HELP_MAX][3], start[HELP_MAX], share[HELP_MAX], cap[HELP_MAX], arm[HELP_MAX][3], down[HELP_MAX][3];
+    int arm_given[HELP_MAX];
+} ActorHelpers;
+static ActorHelpers *helper_sets[16];
+static int nhelper_sets;
+
+static ActorHelpers *helpers_load(const char *dir, const char *file) {
+    for (int i = 0; i < nhelper_sets; i++) if (!strcmp(helper_sets[i]->file, file)) return helper_sets[i];
+    if (nhelper_sets >= 16) return 0;
+    char p[1400], line[400];
+    snprintf(p, sizeof p, "%s/%s", dir, file);
+    FILE *f = fopen(p, "r");
+    if (!f || !fgets(line, sizeof line, f) || strncmp(line, "HELPERS1", 8)) {
+        LOG("actors: helpers %s missing or not HELPERS1\n", p);
+        if (f) fclose(f);
+        return 0;
+    }
+    ActorHelpers *h = calloc(1, sizeof *h);
+    snprintf(h->file, sizeof h->file, "%s", file);
+    while (h->n < HELP_MAX && fgets(line, sizeof line, f)) {
+        int k = h->n, n = 0;
+        if (sscanf(line, "helper %d %d %d %f %f %f %f %f %f %d%n", &h->bone[k], &h->parent[k], &h->driver[k], &h->P[k][0],
+                   &h->P[k][1], &h->P[k][2], &h->start[k], &h->share[k], &h->cap[k], &h->carry[k], &n) < 10)
+            continue;
+        h->down[k][0] = 0; h->down[k][1] = -1; h->down[k][2] = 0;
+        const char *s;
+        if ((s = strstr(line, " arm ")) && sscanf(s + 5, "%f %f %f", &h->arm[k][0], &h->arm[k][1], &h->arm[k][2]) == 3) h->arm_given[k] = 1;
+        if ((s = strstr(line, " down ")) && sscanf(s + 6, "%f %f %f", &h->down[k][0], &h->down[k][1], &h->down[k][2]) == 3) {}
+        if (h->bone[k] < 0 || h->bone[k] >= MAXPARTS) { LOG("actors: helpers %s: bone %d out of range\n", p, h->bone[k]); continue; }
+        if (h->bone[k] + 1 > h->maxbone) h->maxbone = h->bone[k] + 1;
+        h->n++;
+    }
+    fclose(f);
+    helper_sets[nhelper_sets++] = h;
+    LOG("actors: helpers %s: %d helper bones\n", p, h->n);
+    return h;
+}
+
+/* the table's checks once the model is known: a helper must lie above the parts, its driver a child of its parent */
+static int helpers_fit(ActorHelpers *h, const MModel *m) {
+    for (int k = 0; k < h->n; k++) {
+        int b = h->bone[k], q = h->parent[k], d = h->driver[k];
+        if (b < m->nparts || q < 0 || q >= m->nparts || d < 0 || d >= m->nparts || m->parts[d].parent != q) {
+            LOG("actors: helpers %s: helper %d (bone %d, parent %d, driver %d) does not fit %s's %d parts\n", h->file, k, b, q, d,
+                m->name, m->nparts);
+            return 0;
+        }
+        if (!h->arm_given[k]) { /* the arm's rest direction: the driver's joint to its first child's */
+            for (int c = 0; c < m->nparts; c++)
+                if (m->parts[c].parent == d) {
+                    for (int i = 0; i < 3; i++) h->arm[k][i] = m->parts[c].jw[i] - m->parts[d].jw[i];
+                    break;
+                }
+        }
+        float l = sqrtf(h->arm[k][0] * h->arm[k][0] + h->arm[k][1] * h->arm[k][1] + h->arm[k][2] * h->arm[k][2]);
+        float ld = sqrtf(h->down[k][0] * h->down[k][0] + h->down[k][1] * h->down[k][1] + h->down[k][2] * h->down[k][2]);
+        if (l < 1e-6f || ld < 1e-6f) { LOG("actors: helpers %s: helper %d has no arm direction\n", h->file, k); return 0; }
+        for (int i = 0; i < 3; i++) { h->arm[k][i] /= l; h->down[k][i] /= ld; }
+    }
+    return 1;
+}
+
+static const float *helper_pivot(const ActorHelpers *h, int bone) {
+    static const float zero[3] = {0, 0, 0};
+    for (int k = 0; k < h->n; k++) if (h->bone[k] == bone) return h->P[k];
+    return zero;
+}
+
+/* helper k's turn relative to its parent from its driver's local rotation Ld (rows) */
+static void helper_turn(const ActorHelpers *h, int k, const MModel *m, const float *Ld, float *R) {
+    (void)m;
+    const float *a0 = h->arm[k], *dn = h->down[k];
+    float d[3];
+    for (int r = 0; r < 3; r++) d[r] = Ld[r * 3] * a0[0] + Ld[r * 3 + 1] * a0[1] + Ld[r * 3 + 2] * a0[2];
+    float cl = dn[0] * d[0] + dn[1] * d[1] + dn[2] * d[2];
+    cl = cl > 1 ? 1 : cl < -1 ? -1 : cl;
+    float lift = acosf(cl) * 57.2957795f;
+    float phi = h->share[k] * (lift - h->start[k]);
+    if (phi > h->cap[k]) phi = h->cap[k];
+    float ax[3] = {a0[1] * d[2] - a0[2] * d[1], a0[2] * d[0] - a0[0] * d[2], a0[0] * d[1] - a0[1] * d[0]};
+    float al = sqrtf(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+    for (int i = 0; i < 9; i++) R[i] = (i % 4 == 0) ? 1.0f : 0.0f;
+    if (phi <= 0.0f || al < 1e-6f) return;
+    for (int i = 0; i < 3; i++) ax[i] /= al;
+    float th = phi * 0.01745329f, s = sinf(th * 0.5f), q[4] = {ax[0] * s, ax[1] * s, ax[2] * s, cosf(th * 0.5f)};
+    quat_mat(q, R);
 }
 
 /* ------------------------------------------------------------------ scene actors (NOTES.md "Scene actors")
@@ -2177,6 +2289,8 @@ typedef struct {
     float (*cam)[8];         /* per pose ("cam" files: a moving camera): eye, target, roll (4096 = 360 deg), fov; the
                               * game refreshes its RAM copy only every third movie frame, a frame or two behind */
     int nomatte;             /* optional "matte=0": not hidden by its view's matte (MATTE lines) */
+    struct ActorHelpers *hel; /* optional "helpers=FILE": helper bones driven by the parts (a clavicle following the arm) */
+    int nb;                   /* bones drawn: the parts, or up to the highest helper bone + 1 */
     int skin_dq;             /* optional "skin=dq": dual-quaternion skinning (gpu_hw.c) instead of the linear blend: no
                               * collapse at joints bent far (the party dancers' raised arms); every other mesh as before */
     Inst in;                 /* its entry in the pose store (60 fps in-between frames) */
@@ -2359,6 +2473,9 @@ static void load_actors(void) {
         if (got < 9) { dropped++; LOG("actors: actors.txt line %d: fewer than 9 fields: dropped\n", lineno); continue; }
         if (strstr(line, " matte=0")) a.nomatte = 1;
         if (strstr(line, " skin=dq")) a.skin_dq = 1;
+        char hf[300];
+        const char *hp = strstr(line, " helpers=");
+        if (hp && sscanf(hp + 9, "%299s", hf) == 1) a.hel = helpers_load(host_dir, hf);
         a.shadow = got >= 11;
         const char *lt = strstr(line, " light=");
         int lr, lg, lb;
@@ -2474,6 +2591,8 @@ static void load_actors(void) {
             if (v < 0) { dropped++; LOG("actors: no room for the variant %s (line %d dropped)\n", eq, lineno); continue; }
             a.model = v;
         }
+        if (a.hel && !helpers_fit(a.hel, &models[a.model])) a.hel = 0; /* logged: drawn without */
+        a.nb = a.hel && a.hel->maxbone > models[a.model].nparts ? a.hel->maxbone : 0;
         snprintf(p, sizeof p, "%s/%s", host_dir, pose);
         FILE *pf = fopen(p, "r");
         int np = 0, nfr = 0, mv = 0;
@@ -2544,6 +2663,7 @@ static void load_actors(void) {
 /* the actor's bones at pose time t (movie frames from its first, looping): forward kinematics in model space from the
  * table's joints, turned and placed in the world, then into the room camera's view */
 static void actor_bones(Actor *a, float t, float bones[][12], float *Vout, float *Eout, float *org) {
+    float Rh[HELP_MAX][9], Rmh[HELP_MAX][9], Jmh[HELP_MAX][3];
     MModel *m = &models[a->model];
     int n = a->nframes;
     t *= (float)a->sub;
@@ -2573,6 +2693,8 @@ static void actor_bones(Actor *a, float t, float bones[][12], float *Vout, float
             memcpy(L[p], T, sizeof T);
         }
     }
+    const ActorHelpers *hl = a->hel;
+    for (int k = 0; hl && k < hl->n; k++) helper_turn(hl, k, m, L[hl->driver[k]], Rh[k]);
     for (int pass = 0; pass < MAXPARTS; pass++)
         for (int p = 0; p < m->nparts; p++) {
             if (done[p]) continue;
@@ -2588,9 +2710,30 @@ static void actor_bones(Actor *a, float t, float bones[][12], float *Vout, float
                         Rm[p][r * 3 + c] = Rm[q][r * 3] * L[p][c] + Rm[q][r * 3 + 1] * L[p][3 + c] + Rm[q][r * 3 + 2] * L[p][6 + c];
                     Jm[p][r] = Jm[q][r] + Rm[q][r * 3] * d[0] + Rm[q][r * 3 + 1] * d[1] + Rm[q][r * 3 + 2] * d[2];
                 }
+                for (int k = 0; hl && k < hl->n; k++) { /* a carried part: its joint rides on the helper's turn */
+                    if (!hl->carry[k] || hl->driver[k] != p || hl->parent[k] != q) continue;
+                    float dh[3], dp[3], Rq[9];
+                    for (int i = 0; i < 3; i++) { dh[i] = hl->P[k][i] - m->parts[q].jw[i]; dp[i] = m->parts[p].jw[i] - hl->P[k][i]; }
+                    for (int r = 0; r < 3; r++)
+                        for (int c = 0; c < 3; c++)
+                            Rq[r * 3 + c] = Rm[q][r * 3] * Rh[k][c] + Rm[q][r * 3 + 1] * Rh[k][3 + c] + Rm[q][r * 3 + 2] * Rh[k][6 + c];
+                    for (int r = 0; r < 3; r++)
+                        Jm[p][r] = Jm[q][r] + Rm[q][r * 3] * dh[0] + Rm[q][r * 3 + 1] * dh[1] + Rm[q][r * 3 + 2] * dh[2] +
+                                   Rq[r * 3] * dp[0] + Rq[r * 3 + 1] * dp[1] + Rq[r * 3 + 2] * dp[2];
+                }
             } else continue;
             done[p] = 1;
         }
+    for (int k = 0; hl && k < hl->n; k++) { /* each helper in model space: its parent's frame turned by Rh, at its pivot */
+        int q = hl->parent[k];
+        float dh[3];
+        for (int i = 0; i < 3; i++) dh[i] = hl->P[k][i] - m->parts[q].jw[i];
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++)
+                Rmh[k][r * 3 + c] = Rm[q][r * 3] * Rh[k][c] + Rm[q][r * 3 + 1] * Rh[k][3 + c] + Rm[q][r * 3 + 2] * Rh[k][6 + c];
+            Jmh[k][r] = Jm[q][r] + Rm[q][r * 3] * dh[0] + Rm[q][r * 3 + 1] * dh[1] + Rm[q][r * 3 + 2] * dh[2];
+        }
+    }
     /* model -> world: a turn about the vertical (Y up, as the game's characters: their root's world rotation is a
      * pure yaw, measured on Hana) */
     float yaw = a->yaw, off[3] = {0, 0, 0};
@@ -2638,6 +2781,21 @@ static void actor_bones(Actor *a, float t, float bones[][12], float *Vout, float
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 3; c++) bones[p][r * 4 + c] = R[r * 3 + c];
             bones[p][r * 4 + 3] = jv[r] - (R[r * 3] * j[0] + R[r * 3 + 1] * j[1] + R[r * 3 + 2] * j[2]);
+        }
+    }
+    for (int k = 0; hl && k < hl->n; k++) { /* the helpers' bones, as the parts' (jw = the pivot) */
+        float Rw[9], R[9], jwld[3], jv[3];
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++) Rw[r * 3 + c] = W[r * 3] * Rmh[k][c] + W[r * 3 + 1] * Rmh[k][3 + c] + W[r * 3 + 2] * Rmh[k][6 + c];
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++) R[r * 3 + c] = Vv[r * 3] * Rw[c] + Vv[r * 3 + 1] * Rw[3 + c] + Vv[r * 3 + 2] * Rw[6 + c];
+        for (int r = 0; r < 3; r++) jwld[r] = W[r * 3] * Jmh[k][0] + W[r * 3 + 1] * Jmh[k][1] + W[r * 3 + 2] * Jmh[k][2] + a->pos[r] + off[r] - E[r];
+        for (int r = 0; r < 3; r++) jv[r] = Vv[r * 3] * jwld[0] + Vv[r * 3 + 1] * jwld[1] + Vv[r * 3 + 2] * jwld[2];
+        const float *j = hl->P[k];
+        float *bo = bones[hl->bone[k]];
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) bo[r * 4 + c] = R[r * 3 + c];
+            bo[r * 4 + 3] = jv[r] - (R[r * 3] * j[0] + R[r * 3 + 1] * j[1] + R[r * 3 + 2] * j[2]);
         }
     }
     memcpy(Vout, Vv, sizeof Vv);
@@ -2833,6 +2991,7 @@ static void actors_draw(void) {
             ps->paint = &a->paint; ps->spec = a->spec;
             ps->matte_tex = atex;
             ps->skin_dq = a->skin_dq;
+            ps->nb = a->nb; ps->hel = a->hel;
             memcpy(ps->matte_rect, mrect, sizeof mrect);
             smooth_mesh_event(pid);
         }
@@ -2854,7 +3013,9 @@ static void actors_draw(void) {
                 skin_from = fr ? strtoull(fr, 0, 10) : 0;
                 skin_actor = ac ? atoi(ac) : -1;
             }
-            if (!done && frame_count >= skin_from && (skin_actor < 0 || skin_actor == i)) {
+            static int mfr = -2;
+            if (mfr == -2) mfr = getenv("FE_DBG_SKIN_MFRAME") ? atoi(getenv("FE_DBG_SKIN_MFRAME")) : -1;
+            if (!done && frame_count >= skin_from && (skin_actor < 0 || skin_actor == i) && (mfr < 0 || mfr == frame)) {
                 done = 1;
                 snprintf(models_skin_capture, sizeof models_skin_capture, "%s", fn);
                 char p2[1300];
@@ -2863,12 +3024,20 @@ static void actors_draw(void) {
                 if (tf) {
                     fprintf(tf, "mesh %s\nactor %d\nframe %llu\nmovie_frame %d\nskin %s\nnparts %d\n", m->hm_file, i,
                             (unsigned long long)frame_count, frame, a->skin_dq ? "dq" : "lbs", m->nparts);
+                    for (int k = 0; a->hel && k < a->hel->n; k++) {
+                        const ActorHelpers *hh = a->hel;
+                        fprintf(tf, "helper%d %d %d %d %.6f %.6f %.6f %.6f %.6f %.6f %d arm %.8f %.8f %.8f down %.8f %.8f %.8f jw %.6f %.6f %.6f\n",
+                                k, hh->bone[k], hh->parent[k], hh->driver[k], hh->P[k][0], hh->P[k][1], hh->P[k][2], hh->start[k],
+                                hh->share[k], hh->cap[k], hh->carry[k], hh->arm[k][0], hh->arm[k][1], hh->arm[k][2], hh->down[k][0],
+                                hh->down[k][1], hh->down[k][2], m->parts[hh->driver[k]].jw[0], m->parts[hh->driver[k]].jw[1],
+                                m->parts[hh->driver[k]].jw[2]);
+                    }
                     fclose(tf);
                 }
             }
         }
         memcpy(models_matte_rect, mrect, sizeof mrect);
-        hw_mesh_draw(draw_mesh(m), &bones[0][0], m->nparts, cols, nf, h, ofx, ofy);
+        hw_mesh_draw(draw_mesh(m), &bones[0][0], a->nb > m->nparts ? a->nb : m->nparts, cols, nf, h, ofx, ofy);
         look_pop();
         if (getenv("FE_DBG_ACTCAM")) { /* where its origin lands (native pixels): tools/research/actor_cut_jump.py */
             float d[3] = {org[0] - E[0], org[1] - E[1], org[2] - E[2]}, v[3];

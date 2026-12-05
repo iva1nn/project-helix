@@ -88,5 +88,17 @@
   "patchable_imm": [
     "80028A2C"
   ],
-  "_patchable_imm_note": "boot module's next module (test-start cheats patch it)"
+  "_patchable_imm_note": "boot module's next module (test-start cheats patch it)",
+  "regions": [
+    {
+      "exe": "/SLES_033.86",
+      "exe_aliases": ["/SLES_133.86", "/SLES_233.86", "/SLES_333.86"],
+      "exe_sha1": "46942ed6fdb5012528ebb308c946f0699684767d",
+      "overlay_base": "800AEED0",
+      "extra_seeds": ["80075774", "80075834", "800758C0"],
+      "asm_ranges": [["8005BA28", "8005BF38"], ["80024D90", "8002698C"]],
+      "patchable_imm": [],
+      "_note": "Europe (En,Fr,De). Same engine as the USA v1.1 exe; DecDCTvlc, the model renderer and the three pointer seeds sit 0x1F8 bytes lower, the renderer 0x170 lower, overlays load at 0x800AEED0 (the word at 0x80010EB4)."
+    }
+  ]
 }
