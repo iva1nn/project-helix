@@ -141,8 +141,8 @@ Drive links:
 
 | Game | Download | Size | SHA-256 |
 |---|---|---:|---|
-| Fear Effect | [`fe1-assets-2026-11-13-f3c5ece.7z`](https://drive.google.com/file/d/1k_6z9l4Rae3eXTpGvgdYS8Tf48yebKoV/view?usp=sharing) | 15.2 GB | `BB56C00A78BC83F135424E9DD62437E93B94F784C36155CC6164A8C01DCF0E01` |
-| Fear Effect 2: Retro Helix | [`fe2-assets-2026-11-13-f3c5ece.7z`](https://drive.google.com/file/d/1zA3IIyikUYEVd7MYbpphT8mURIhHn021/view?usp=sharing) | 22.6 GB | `644C98DC35F86AB8CBC75B703B1E1211BFAFA808618E6F21E4BE62BFE4D441FB` |
+| Fear Effect | `fe1-assets-2026-12-06-8e41304.7z` | 15.3 GB | `900579D17CDE8944866F21BACF7BE4E595C98B46F7B15032B69BF7FB19677265` |
+| Fear Effect 2: Retro Helix | `fe2-assets-2026-12-06-8e41304.7z` | 22.6 GB | `178476B798E83135500904DD0321687D9B0FE265C499972B0C4132FF79837DE2` |
 
 Google Drive warns that it can't scan files this large for viruses: choose **Download anyway**.
 
