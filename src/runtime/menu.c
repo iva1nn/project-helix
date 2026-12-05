@@ -17,6 +17,7 @@
  * (infinite health: the player's actor +0x68 kept at 127, full in both games; infinite ammo: the game's own cheat flag,
  * FE1 0x80077810 / FE2 0x8007B4F8 bit 0) are written at every vblank (menu_cheats_vblank) and kept in the settings. */
 #include <stdlib.h>
+#include <string.h>
 #include <SDL2/SDL.h> /* before hw.h: recomp.h's register names clash with Windows headers */
 #include "hw.h"
 #include "addrs.h"
@@ -24,6 +25,7 @@
 #include "ui.h"
 #include "gameopt.h"
 #include "state.h"
+#include "menu_i18n.h"
 
 int menu_open;
 static int page, cursor, scroll, capture;    /* capture: waiting for the key / button to bind */
@@ -64,24 +66,15 @@ static int menu_allowed(void) {
 
 /* ------------------------------------------------------------------ binding rows */
 
-static const char *const button_label[B_COUNT] = {
-    [B_UP] = "Up  -  walk forward",          [B_DOWN] = "Down  -  walk backwards",
-    [B_LEFT] = "Left  -  turn left",          [B_RIGHT] = "Right  -  turn right",
-    [B_CROSS] = "Cross  -  fire / quick draw", [B_TRIANGLE] = "Triangle  -  action / select weapon",
-    [B_SQUARE] = "Square  -  inventory forward", [B_CIRCLE] = "Circle  -  inventory back",
-    [B_R1] = "R1  -  run",                    [B_R2] = "R2  -  crouch",
-    [B_L1] = "L1  -  quick turn 180",         [B_L2] = "L2  -  evade",
-    [B_START] = "Start  -  pause / skip cinematics",
-    [B_SELECT] = "Select  -  not used by the game", [B_L3] = "L3  -  not used by the game",
-    [B_R3] = "R3  -  not used by the game",
-    [B_LS_UP] = "Left stick up", [B_LS_DOWN] = "Left stick down", [B_LS_LEFT] = "Left stick left",
-    [B_LS_RIGHT] = "Left stick right", [B_RS_UP] = "Right stick up", [B_RS_DOWN] = "Right stick down",
-    [B_RS_LEFT] = "Right stick left", [B_RS_RIGHT] = "Right stick right", [B_ANALOG] = "Analog button",
-    [B_ACT_CONTROLS] = "Remaster: directional / tank controls", [B_ACT_REMASTER] = "Remaster: on / off",
-    [B_ACT_OVERLAY] = "Remaster: screen layout", [B_ACT_FULLSCREEN] = "Fullscreen / window",
-    [B_ACT_STATE_SAVE] = "Save state (current slot)", [B_ACT_STATE_LOAD] = "Load state (current slot)",
-    [B_ACT_STATE_NEXT] = "Save state slot: next", [B_ACT_STATE_PREV] = "Save state slot: previous",
-    [B_ACT_MENU] = "In-game menu: cheats, quit"};
+static const char *button_label_of(int b) {
+    static const int id[B_COUNT] = {
+        S_B_SELECT, S_B_L3, S_B_R3, S_B_START, S_B_UP, S_B_RIGHT, S_B_DOWN, S_B_LEFT,
+        S_B_L2, S_B_R2, S_B_L1, S_B_R1, S_B_TRI, S_B_CIR, S_B_CROSS, S_B_SQ,
+        S_B_LSU, S_B_LSD, S_B_LSL, S_B_LSR, S_B_RSU, S_B_RSD, S_B_RSL, S_B_RSR, S_B_ANALOG,
+        S_B_ACTC, S_B_ACTR, S_B_ACTO, S_B_ACTF, S_B_SAVE, S_B_LOAD, S_B_NEXT, S_B_PREV, S_B_MENU
+    };
+    return b >= 0 && b < B_COUNT ? T(id[b]) : "";
+}
 
 /* the binding rows of a page, in menu order; -1 = reset to defaults, -2 = back */
 static int bind_rows(int pad, int *out) {
@@ -103,12 +96,12 @@ static int bind_rows(int pad, int *out) {
 
 /* the settings file's controller names, as the pad shows them (PlayStation names, Xbox letters) */
 static void pad_pretty(const char *in, char *out, size_t n) {
-    static const char *const names[][2] = {
-        {"a", "Cross (A)"}, {"b", "Circle (B)"}, {"x", "Square (X)"}, {"y", "Triangle (Y)"},
-        {"back", "Select (Back)"}, {"start", "Start"}, {"guide", "Guide"}, {"leftstick", "L3"}, {"rightstick", "R3"},
-        {"leftshoulder", "L1"}, {"rightshoulder", "R1"}, {"lefttrigger", "L2"}, {"righttrigger", "R2"},
-        {"dpup", "D-pad up"}, {"dpdown", "D-pad down"}, {"dpleft", "D-pad left"}, {"dpright", "D-pad right"},
-        {"touchpad", "Touchpad"}, {"misc1", "Share"}};
+    static const struct { const char *id; int face; } names[] = {
+        {"a", S_PAD_A}, {"b", S_PAD_B}, {"x", S_PAD_X}, {"y", S_PAD_Y},
+        {"back", S_PAD_BACK}, {"start", S_PAD_START}, {"guide", S_PAD_GUIDE}, {"leftstick", S_PAD_L3}, {"rightstick", S_PAD_R3},
+        {"leftshoulder", S_PAD_L1}, {"rightshoulder", S_PAD_R1}, {"lefttrigger", S_PAD_L2}, {"righttrigger", S_PAD_R2},
+        {"dpup", S_PAD_UP}, {"dpdown", S_PAD_DOWN}, {"dpleft", S_PAD_LEFT}, {"dpright", S_PAD_RIGHT},
+        {"touchpad", S_PAD_TOUCH}, {"misc1", S_PAD_SHARE}};
     size_t len = 0;
     out[0] = 0;
     while (*in) {
@@ -120,14 +113,14 @@ static void pad_pretty(const char *in, char *out, size_t n) {
         if (!k) break;
         const char *shown = w;
         for (size_t i = 0; i < sizeof names / sizeof *names; i++)
-            if (!strcmp(w, names[i][0])) shown = names[i][1];
+            if (!strcmp(w, names[i].id)) shown = T(names[i].face);
         len += (size_t)snprintf(out + len, len < n ? n - len : 0, "%s%s", len ? "  /  " : "", shown);
         if (len >= n) break;
     }
 }
 
 static const char *layout_name(int m) {
-    return m == 1 ? "fill, HUD in bands" : m == 2 ? "fill, HUD over the picture" : "original 4:3";
+    return m == 1 ? T(S_LAY1) : m == 2 ? T(S_LAY2) : T(S_LAY0);
 }
 
 /* ------------------------------------------------------------------ the option rows */
@@ -178,78 +171,78 @@ static int page_rows(int p, int *r) {
     return n;
 }
 
-static const char *const map_action[8] = {"Fire / quick draw", "Action / select weapon", "Inventory forward",
-                                          "Inventory back", "Run", "Crouch", "Quick turn 180", "Evade"};
+static const int map_action[8] = {S_ACT0, S_ACT1, S_ACT2, S_ACT3, S_ACT4, S_ACT5, S_ACT6, S_ACT7};
 /* FE2's pad bits (its button word is the PS1 one byte-swapped), in the order Left / Right steps through them */
-static const struct { int bit; const char *name; } map_btn[8] = {
-    {0x40, "Cross"}, {0x10, "Triangle"}, {0x80, "Square"}, {0x20, "Circle"},
-    {0x08, "R1"}, {0x02, "R2"}, {0x04, "L1"}, {0x01, "L2"}};
-static const char *const preset_name[4] = {"default", "config 1", "config 2", "config 3"};
+static const struct { int bit; int name; } map_btn[8] = {
+    {0x40, S_CROSS}, {0x10, S_TRI}, {0x80, S_SQUARE}, {0x20, S_CIRCLE},
+    {0x08, 0}, {0x02, 0}, {0x04, 0}, {0x01, 0}};
+static const char *map_btn_name(int k) {
+    static const char *const shoulder[] = {"R1", "R2", "L1", "L2"};
+    return map_btn[k].name ? T(map_btn[k].name) : shoulder[k - 4];
+}
+static const int preset_name[4] = {S_PRE0, S_PRE1, S_PRE2, S_PRE3};
 /* what FE1's configurations change (its controls screen's diagram); the d-pad turns and walks in all of them */
-static const char *const preset_text[4][2] = {
-    {"R1 run    R2 crouch    L1 quick turn    L2 evade", "Cross fire    Triangle action    Square inv. forward    Circle inv. back"},
-    {"R1 quick turn    R2 evade    L1 run    L2 crouch", "Cross fire    Square action    Triangle inv. forward    Circle inv. back"},
-    {"R1 crouch    R2 run    L1 quick turn    L2 evade", "Cross fire    Square action    Triangle inv. forward    Circle inv. back"},
-    {"R1 walk forward    R2 run    L1 crouch    L2 evade    Up quick turn", "Cross fire    Triangle action    Square inv. forward    Circle inv. back"}};
+static const int preset_text[4][2] = {
+    {S_PT00, S_PT01}, {S_PT10, S_PT11}, {S_PT20, S_PT21}, {S_PT30, S_PT31}};
 
-static const char *onoff(int v) { return v ? "on" : "off"; }
+static const char *onoff(int v) { return v ? T(S_ON) : T(S_OFF); }
 
 /* label and value of a row; returns 0 when the value is inactive (drawn dimmed) */
 static int row_text(int id, char *l, size_t ln, char *v, size_t vn) {
     v[0] = 0;
     int live = 1;
     switch (id) {
-    case X_SOUND: snprintf(l, ln, "Sound"); break;
-    case X_CONTROLS: snprintf(l, ln, "Controls"); break;
-    case X_GAME: snprintf(l, ln, "Game"); break;
-    case X_VISUALS: snprintf(l, ln, "Visuals"); break;
-    case X_CLOSE: snprintf(l, ln, "Back to the main menu"); break;
-    case X_BACK: snprintf(l, ln, "Back"); break;
-    case X_STEREO: snprintf(l, ln, "Output"); snprintf(v, vn, "%s", gopt_get(GO_STEREO) ? "stereo" : "mono"); break;
-    case X_VOLUME: snprintf(l, ln, "Master volume"); snprintf(v, vn, "%d", gopt_get(GO_VOLUME) * 100 / 127); break;
-    case X_PORT_VOLUME: snprintf(l, ln, "Port output volume"); snprintf(v, vn, "%d", audio_volume); break;
-    case X_KEYS: snprintf(l, ln, "Keyboard bindings"); break;
-    case X_PAD: snprintf(l, ln, "Gamepad bindings"); break;
-    case X_DIRECTIONAL: snprintf(l, ln, "Movement"); snprintf(v, vn, "%s", controls_directional ? "directional (camera)" : "tank (original)"); break;
-    case X_CTLTYPE: snprintf(l, ln, "Control type"); snprintf(v, vn, "%s", gopt_get(GO_CONTROL_TYPE) ? "3D" : "classic"); break;
-    case X_VIBRATION: snprintf(l, ln, "Vibration"); snprintf(v, vn, "%s", onoff(gopt_get(GO_VIBRATION))); break;
-    case X_LAYOUT: snprintf(l, ln, "Button layout"); break;
-    case X_PRESET: snprintf(l, ln, "Button configuration"); snprintf(v, vn, "%s", preset_name[gopt_get(GO_PRESET) & 3]); break;
-    case X_DIFFICULTY: snprintf(l, ln, "Difficulty"); snprintf(v, vn, "%s", gopt_get(GO_DIFFICULTY) ? "hard" : "normal"); break;
-    case X_SUBTITLES: snprintf(l, ln, "Subtitles"); snprintf(v, vn, "%s", onoff(gopt_get(GO_SUBTITLES))); break;
-    case X_AUTODRAW: snprintf(l, ln, "Auto draw"); snprintf(v, vn, "%s", onoff(gopt_get(GO_AUTO_DRAW))); break;
-    case X_BEACON: snprintf(l, ln, "Save beacon"); snprintf(v, vn, "%s", onoff(gopt_get(GO_SAVE_BEACON))); break;
-    case X_EXTRA: snprintf(l, ln, "%s", game_fe1() ? "Credits" : "Extras: art gallery"); break;
-    case X_REMASTER: snprintf(l, ln, "Remaster"); snprintf(v, vn, "%s", onoff(remaster_on)); break;
-    case X_FILL: snprintf(l, ln, "Screen layout"); snprintf(v, vn, "%s", layout_name(hw_fill_mode)); break;
-    case X_SMOOTH: snprintf(l, ln, "Characters at 60 fps"); snprintf(v, vn, "%s", onoff(smooth_on)); break;
+    case X_SOUND: snprintf(l, ln, "%s", T(S_SOUND)); break;
+    case X_CONTROLS: snprintf(l, ln, "%s", T(S_CONTROLS)); break;
+    case X_GAME: snprintf(l, ln, "%s", T(S_GAME)); break;
+    case X_VISUALS: snprintf(l, ln, "%s", T(S_VISUALS)); break;
+    case X_CLOSE: snprintf(l, ln, "%s", T(S_CLOSE)); break;
+    case X_BACK: snprintf(l, ln, "%s", T(S_BACK)); break;
+    case X_STEREO: snprintf(l, ln, "%s", T(S_OUTPUT)); snprintf(v, vn, "%s", gopt_get(GO_STEREO) ? T(S_STEREO) : T(S_MONO)); break;
+    case X_VOLUME: snprintf(l, ln, "%s", T(S_MASTER)); snprintf(v, vn, "%d", gopt_get(GO_VOLUME) * 100 / 127); break;
+    case X_PORT_VOLUME: snprintf(l, ln, "%s", T(S_PORTVOL)); snprintf(v, vn, "%d", audio_volume); break;
+    case X_KEYS: snprintf(l, ln, "%s", T(S_KEYS)); break;
+    case X_PAD: snprintf(l, ln, "%s", T(S_PAD)); break;
+    case X_DIRECTIONAL: snprintf(l, ln, "%s", T(S_MOVE)); snprintf(v, vn, "%s", controls_directional ? T(S_DIR) : T(S_TANK)); break;
+    case X_CTLTYPE: snprintf(l, ln, "%s", T(S_CTLTYPE)); snprintf(v, vn, "%s", gopt_get(GO_CONTROL_TYPE) ? T(S_3D) : T(S_CLASSIC)); break;
+    case X_VIBRATION: snprintf(l, ln, "%s", T(S_VIB)); snprintf(v, vn, "%s", onoff(gopt_get(GO_VIBRATION))); break;
+    case X_LAYOUT: snprintf(l, ln, "%s", T(S_LAYOUT)); break;
+    case X_PRESET: snprintf(l, ln, "%s", T(S_PRESET)); snprintf(v, vn, "%s", T(preset_name[gopt_get(GO_PRESET) & 3])); break;
+    case X_DIFFICULTY: snprintf(l, ln, "%s", T(S_DIFF)); snprintf(v, vn, "%s", gopt_get(GO_DIFFICULTY) ? T(S_HARD) : T(S_NORMAL)); break;
+    case X_SUBTITLES: snprintf(l, ln, "%s", T(S_SUBS)); snprintf(v, vn, "%s", onoff(gopt_get(GO_SUBTITLES))); break;
+    case X_AUTODRAW: snprintf(l, ln, "%s", T(S_AUTODRAW)); snprintf(v, vn, "%s", onoff(gopt_get(GO_AUTO_DRAW))); break;
+    case X_BEACON: snprintf(l, ln, "%s", T(S_BEACON)); snprintf(v, vn, "%s", onoff(gopt_get(GO_SAVE_BEACON))); break;
+    case X_EXTRA: snprintf(l, ln, "%s", game_fe1() ? T(S_CREDITS) : T(S_GALLERY)); break;
+    case X_REMASTER: snprintf(l, ln, "%s", T(S_REMASTER)); snprintf(v, vn, "%s", onoff(remaster_on)); break;
+    case X_FILL: snprintf(l, ln, "%s", T(S_FILL)); snprintf(v, vn, "%s", layout_name(hw_fill_mode)); break;
+    case X_SMOOTH: snprintf(l, ln, "%s", T(S_SMOOTH)); snprintf(v, vn, "%s", onoff(smooth_on)); break;
     case X_DISPLAY: {
         extern SDL_Window *frontend_window(void);
         SDL_Window *w = frontend_window();
-        snprintf(l, ln, "Display");
-        snprintf(v, vn, "%s", w && (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN_DESKTOP) ? "fullscreen" : "window");
+        snprintf(l, ln, "%s", T(S_DISPLAY));
+        snprintf(v, vn, "%s", w && (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN_DESKTOP) ? T(S_FS) : T(S_WIN));
         break;
     }
-    case X_BLOOM: snprintf(l, ln, "Bloom"); snprintf(v, vn, "%s", onoff(fx_bloom)); break;
-    case X_BLOOM_I: snprintf(l, ln, "Bloom intensity"); snprintf(v, vn, "%.2f", fx_bloom_intensity); live = fx_bloom; break;
-    case X_VIG: snprintf(l, ln, "Vignette"); snprintf(v, vn, "%s", onoff(fx_vignette)); break;
-    case X_VIG_S: snprintf(l, ln, "Vignette strength"); snprintf(v, vn, "%.2f", fx_vignette_strength); live = fx_vignette; break;
-    case X_GRAIN: snprintf(l, ln, "Film grain"); snprintf(v, vn, "%s", onoff(fx_grain)); break;
-    case X_GRAIN_S: snprintf(l, ln, "Grain strength"); snprintf(v, vn, "%.2f", fx_grain_strength); live = fx_grain; break;
-    case X_MAP_RESET: snprintf(l, ln, "Reset to default"); break;
-    case X_RESUME: snprintf(l, ln, "Back to the game"); break;
-    case X_CHEATS: snprintf(l, ln, "Cheats"); break;
-    case X_CHEAT_HEALTH: snprintf(l, ln, "Infinite health"); snprintf(v, vn, "%s", onoff(cheat_health)); break;
-    case X_CHEAT_AMMO: snprintf(l, ln, "Infinite ammo"); snprintf(v, vn, "%s", onoff(cheat_ammo)); break;
-    case X_QUIT: snprintf(l, ln, "Quit to desktop"); break;
-    case X_QUIT_NO: snprintf(l, ln, "No, go back"); break;
-    case X_QUIT_YES: snprintf(l, ln, "Yes, quit to desktop"); break;
+    case X_BLOOM: snprintf(l, ln, "%s", T(S_BLOOM)); snprintf(v, vn, "%s", onoff(fx_bloom)); break;
+    case X_BLOOM_I: snprintf(l, ln, "%s", T(S_BLOOMI)); snprintf(v, vn, "%.2f", fx_bloom_intensity); live = fx_bloom; break;
+    case X_VIG: snprintf(l, ln, "%s", T(S_VIG)); snprintf(v, vn, "%s", onoff(fx_vignette)); break;
+    case X_VIG_S: snprintf(l, ln, "%s", T(S_VIGS)); snprintf(v, vn, "%.2f", fx_vignette_strength); live = fx_vignette; break;
+    case X_GRAIN: snprintf(l, ln, "%s", T(S_GRAIN)); snprintf(v, vn, "%s", onoff(fx_grain)); break;
+    case X_GRAIN_S: snprintf(l, ln, "%s", T(S_GRAINS)); snprintf(v, vn, "%.2f", fx_grain_strength); live = fx_grain; break;
+    case X_MAP_RESET: snprintf(l, ln, "%s", T(S_RESET)); break;
+    case X_RESUME: snprintf(l, ln, "%s", T(S_RESUME)); break;
+    case X_CHEATS: snprintf(l, ln, "%s", T(S_CHEATS)); break;
+    case X_CHEAT_HEALTH: snprintf(l, ln, "%s", T(S_HEALTH)); snprintf(v, vn, "%s", onoff(cheat_health)); break;
+    case X_CHEAT_AMMO: snprintf(l, ln, "%s", T(S_AMMO)); snprintf(v, vn, "%s", onoff(cheat_ammo)); break;
+    case X_QUIT: snprintf(l, ln, "%s", T(S_QUIT)); break;
+    case X_QUIT_NO: snprintf(l, ln, "%s", T(S_NO)); break;
+    case X_QUIT_YES: snprintf(l, ln, "%s", T(S_YES)); break;
     default:
         if (id >= X_MAP0 && id < X_MAP0 + 8) {
             int b = gopt_map_get(id - X_MAP0);
-            snprintf(l, ln, "%s", map_action[id - X_MAP0]);
+            snprintf(l, ln, "%s", T(map_action[id - X_MAP0]));
             snprintf(v, vn, "?");
-            for (int k = 0; k < 8; k++) if (map_btn[k].bit == b) snprintf(v, vn, "%s", map_btn[k].name);
+            for (int k = 0; k < 8; k++) if (map_btn[k].bit == b) snprintf(v, vn, "%s", map_btn_name(k));
         } else l[0] = 0;
     }
     return live;
@@ -312,7 +305,7 @@ static void row_change(int id, int d) {
     case X_VIG_S: fx_vignette_strength = fx_step(fx_vignette_strength, step, 0.05f, 1.0f); save_float("vignette_strength", fx_vignette_strength); break;
     case X_GRAIN: fx_grain = !fx_grain; save_int("grain", fx_grain); break;
     case X_GRAIN_S: fx_grain_strength = fx_step(fx_grain_strength, step, 0.1f, 3.0f); save_float("grain_strength", fx_grain_strength); break;
-    case X_MAP_RESET: gopt_map_reset(); osd_show("Button layout, vibration and control type reset"); break;
+    case X_MAP_RESET: gopt_map_reset(); osd_show(T(S_OSD_RESET)); break;
     case X_CHEAT_HEALTH:
         cheat_health = !cheat_health;
         save_int("cheat_health", cheat_health);
@@ -339,19 +332,18 @@ void menu_action(int action) {
     switch (action) {
     case ACT_CONTROLS:
         controls_directional = !controls_directional;
-        osd_show(controls_directional ? "Directional controls: the stick moves the way it points on screen"
-                                      : "Tank controls (original)");
+        osd_show(controls_directional ? T(S_OSD_DIR) : T(S_OSD_TANK));
         break;
     case ACT_REMASTER:
         remaster_on = !remaster_on;
         models_on = remaster_on;
         texrep_on = remaster_on;
-        osd_show(remaster_on ? "Remaster on: 8x pictures, characters and interface" : "Remaster off: original graphics");
+        osd_show(remaster_on ? T(S_OSD_ON) : T(S_OSD_OFF));
         break;
     case ACT_OVERLAY: {
         hw_fill_mode = hw_fill_mode == 1 ? 2 : hw_fill_mode == 2 ? 0 : 1;
         char t[96];
-        snprintf(t, sizeof t, "Screen layout: %s", layout_name(hw_fill_mode));
+        snprintf(t, sizeof t, T(S_OSD_LAYOUT), layout_name(hw_fill_mode));
         osd_show(t);
         break;
     }
@@ -552,11 +544,11 @@ static void excursion_frame(void) {
         const FeAddrs *a = fe_addrs();
         if (!game_fe1() && mem_r8(a->shell_now) == 0x11 && mem_r8(a->shell_tgt) == 0x11 && mem_r8(a->shell_sub) == 4 &&
             mem_r32(a->gallery) == 0) { /* the extras screen's own flag: the gallery is not unlocked yet */
-            osd_show("The art gallery opens once the game is finished");
+            osd_show(T(S_OSD_GALLERY));
             ex_go(EX_RETURN);
             break;
         }
-        if (ex_t > 1200) { osd_show(game_fe1() ? "The credits did not start" : "The art gallery did not open"); ex_go(EX_RETURN); break; }
+        if (ex_t > 1200) { osd_show(game_fe1() ? T(S_OSD_NOCRED) : T(S_OSD_NOGAL)); ex_go(EX_RETURN); break; }
         press = 1;
         break;
     case EX_SHOW:
@@ -701,7 +693,7 @@ int menu_event(const SDL_Event *e) {
         if (ok) {
             int r = rv[cursor];
             if (r == -2) go_back();
-            else if (r == -1) { input_bind_defaults(page == P_PAD); input_save(); osd_show("Defaults restored"); }
+            else if (r == -1) { input_bind_defaults(page == P_PAD); input_save(); osd_show(T(S_OSD_DEFAULTS)); }
             else { capture = r + 1; capture_since = SDL_GetTicks(); }
         }
         return 1;
@@ -752,18 +744,18 @@ static void frame(float x, float y, float w, float h, uint32_t c, float t) {
 
 static const char *page_title(void) {
     switch (page) {
-    case P_SOUND: return "sound";
-    case P_CONTROLS: return "controls";
-    case P_GAME: return "game";
-    case P_VISUALS: return "visuals";
-    case P_KEYS: return "controls  -  keyboard";
-    case P_PAD: return "controls  -  gamepad";
-    case P_LAYOUT: return "controls  -  button layout";
-    case P_PAUSE: return "paused";
-    case P_CHEATS: return "cheats";
-    case P_QUIT: return "quit to desktop?";
+    case P_SOUND: return T(S_SOUND_P);
+    case P_CONTROLS: return T(S_CONTROLS_P);
+    case P_GAME: return T(S_GAME_P);
+    case P_VISUALS: return T(S_VISUALS_P);
+    case P_KEYS: return T(S_KEYS_P);
+    case P_PAD: return T(S_PAD_P);
+    case P_LAYOUT: return T(S_LAYOUT_P);
+    case P_PAUSE: return T(S_PAUSED);
+    case P_CHEATS: return T(S_CHEATS_P);
+    case P_QUIT: return T(S_QUIT_Q);
     }
-    return "options";
+    return T(S_OPTIONS);
 }
 
 static void upper(char *d, const char *s, size_t n) {
@@ -779,7 +771,7 @@ static void draw_menu(int w, int h, Style st, float s) {
     char t[96];
     if (game_fe1()) ui_text(UI_TITLE, px + 60 * s, py + 30 * s, 84 * s, st.title, page_title());
     else {
-        upper(t, page == P_PAUSE ? "paused" : "options", sizeof t);
+        upper(t, page == P_PAUSE ? T(S_PAUSED) : T(S_OPTIONS), sizeof t);
         ui_text(UI_TITLE, px + 60 * s, py + 30 * s, 84 * s, st.title, t);
         if (page != P_ROOT && page != P_PAUSE) {
             upper(t, page_title(), sizeof t);
@@ -798,14 +790,30 @@ static void draw_menu(int w, int h, Style st, float s) {
             int sel = i == cursor;
             if (sel) ui_rect(px + 40 * s, y - 4 * s, pw - 80 * s, lh, st.sel_bg);
             uint32_t c = sel ? st.sel : st.text;
-            if (r[i] == -1) { ui_text(UI_BODY, px + 70 * s, y, size, c, "Reset to defaults"); continue; }
-            if (r[i] == -2) { ui_text(UI_BODY, px + 70 * s, y, size, c, "Back"); continue; }
+            if (r[i] == -1) { ui_text(UI_BODY, px + 70 * s, y, size, c, T(S_RESET_DEF)); continue; }
+            if (r[i] == -2) { ui_text(UI_BODY, px + 70 * s, y, size, c, T(S_BACK)); continue; }
             int b = r[i];
-            ui_text(UI_BODY, px + 70 * s, y, size, b >= B_ACT_FIRST ? (sel ? st.sel : st.value) : c, button_label[b]);
-            if (capture == b + 1) snprintf(val, sizeof val, page == P_KEYS ? "press a key  (Esc cancels)" : "press a button");
+            ui_text(UI_BODY, px + 70 * s, y, size, b >= B_ACT_FIRST ? (sel ? st.sel : st.value) : c, button_label_of(b));
+            if (capture == b + 1) snprintf(val, sizeof val, "%s", page == P_KEYS ? T(S_PRESS_KEY) : T(S_PRESS_BTN));
             else {
                 input_bind_text(b, page == P_PAD, val, sizeof val);
                 if (page == P_PAD) { char raw[200]; snprintf(raw, sizeof raw, "%s", val); pad_pretty(raw, val, sizeof val); }
+                else {
+                    char raw[200], outk[200];
+                    snprintf(raw, sizeof raw, "%s", val);
+                    outk[0] = 0;
+                    for (char *p = raw, *comma; p && *p; p = comma ? comma + 1 : 0) {
+                        while (*p == ' ') p++;
+                        comma = strchr(p, ',');
+                        if (comma) *comma = 0;
+                        size_t n = strlen(p);
+                        while (n && p[n - 1] == ' ') p[--n] = 0;
+                        const char *shown = menu_key_name(p);
+                        size_t used = strlen(outk);
+                        snprintf(outk + used, sizeof outk - used, "%s%s", used ? ", " : "", shown);
+                    }
+                    snprintf(val, sizeof val, "%s", outk);
+                }
                 if (!val[0]) snprintf(val, sizeof val, "-");
             }
             float vw = ui_text_width(UI_BODY, size, val);
@@ -835,26 +843,27 @@ static void draw_menu(int w, int h, Style st, float s) {
             ui_text(UI_BODY, px + pw - 70 * s - vw, y, size, sel && live ? st.sel : live ? st.value : st.dim, val);
         }
         if (page == P_QUIT) /* what quitting means */
-            ui_text(UI_BODY, px + 70 * s, py + ph - 200 * s, 36 * s, st.value, "Progress since your last save is lost.");
+            ui_text(UI_BODY, px + 70 * s, py + ph - 200 * s, 36 * s, st.value, T(S_LOST));
         if (page == P_CONTROLS && r[cursor] == X_PRESET) { /* what the configuration does */
             int p = gopt_get(GO_PRESET) & 3;
             for (int k = 0; k < 2; k++) {
-                float ts = 32 * s, tw = ui_text_width(UI_BODY, ts, preset_text[p][k]);
+                const char *line = T(preset_text[p][k]);
+                float ts = 32 * s, tw = ui_text_width(UI_BODY, ts, line);
                 if (tw > pw - 140 * s) ts *= (pw - 140 * s) / tw;
-                ui_text(UI_BODY, px + 70 * s, py + ph - 200 * s + (float)k * 44 * s, ts, st.value, preset_text[p][k]);
+                ui_text(UI_BODY, px + 70 * s, py + ph - 200 * s + (float)k * 44 * s, ts, st.value, line);
             }
         }
     }
-    const char *hint = page == P_KEYS || page == P_PAD ? "Cross / Enter  change        Triangle / Esc  back"
-                       : page == P_ROOT ? "Cross / Enter  select        Triangle / Esc  back to the main menu"
-                       : page == P_PAUSE ? "Cross / Enter  select        Triangle / Esc  back to the game"
-                       : page == P_QUIT ? "Cross / Enter  select        Triangle / Esc  back"
-                                        : "Left / Right  change        Cross / Enter  select        Triangle / Esc  back";
+    const char *hint = page == P_KEYS || page == P_PAD ? T(S_HINT_KEYS)
+                       : page == P_ROOT ? T(S_HINT_ROOT)
+                       : page == P_PAUSE ? T(S_HINT_PAUSE)
+                       : page == P_QUIT ? T(S_HINT_QUIT)
+                                        : T(S_HINT);
     float hs = 36 * s, hw = ui_text_width(UI_BODY, hs, hint);
     if (hw > pw - 120 * s) hs *= (pw - 120 * s) / hw; /* FE1's typewriter font is wide */
     ui_text(UI_BODY, px + 60 * s, py + ph - 80 * s, hs, st.dim, hint);
     if (page == P_PAD && !input_has_controller()) { /* bottom right, above the hints (FE1's titles are long) */
-        const char *nc = "No controller connected";
+        const char *nc = T(S_NO_PAD);
         ui_text(UI_BODY, px + pw - 70 * s - ui_text_width(UI_BODY, 36 * s, nc), py + ph - 130 * s, 36 * s, st.title, nc);
     }
 }
@@ -879,8 +888,15 @@ void menu_draw(int w, int h) {
             float pw = 1240 * s, ph = 900 * s, px = ((float)w - pw) / 2, py = ((float)h - ph) / 2;
             ui_rect(px, py, pw, ph, st.panel);
             frame(px, py, pw, ph, st.line, 3 * s);
-            ui_text(game_fe1() ? UI_TITLE : UI_TITLE, px + 60 * s, py + 30 * s, 84 * s, st.title, game_fe1() ? "options" : "OPTIONS");
-            const char *t = ex == EX_ENTER ? (game_fe1() ? "credits ..." : "ART GALLERY ...") : "...";
+            char cap[96], cap2[96];
+            const char *heading = T(S_OPTIONS);
+            if (!game_fe1()) { upper(cap, heading, sizeof cap); heading = cap; }
+            ui_text(UI_TITLE, px + 60 * s, py + 30 * s, 84 * s, st.title, heading);
+            const char *t = "...";
+            if (ex == EX_ENTER) {
+                t = game_fe1() ? T(S_CREDITS_DOT) : T(S_GALLERY_DOT);
+                if (!game_fe1()) { upper(cap2, t, sizeof cap2); t = cap2; }
+            }
             ui_text(UI_BODY, px + 70 * s, py + 150 * s, 44 * s, st.text, t);
         }
     }

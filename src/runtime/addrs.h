@@ -24,6 +24,7 @@ typedef struct FeAddrs {
     uint32_t agent[5];
     uint32_t area, zone, room_change, room_logic;
     uint32_t glyph_gp; /* FE1: gp offset of the text routine's primitive pointer (USA 0x428, Europe 0x418) */
+    uint32_t lang_byte; /* Europe: the language letter the shell stores (E/S/I or E/F/G); 0 on USA */
 } FeAddrs;
 
 const FeAddrs *fe_addrs(void);
