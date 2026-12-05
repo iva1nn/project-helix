@@ -5,7 +5,8 @@
    "manifest_sha256": "225db70d265d89e492d7156c6e94048236ba67b3e3a64c82d597dbcfbf217ec3",
    "archive": "fe1-assets-2026-12-06-8e41304.7z",
    "archive_size": 16379416166,
-   "archive_sha256": "900579d17cde8944866f21bacf7be4e595c98b46f7b15032b69bf7fb19677265"
+   "archive_sha256": "900579d17cde8944866f21bacf7be4e595c98b46f7b15032b69bf7fb19677265",
+   "url": "https://cdn.feremaster.us/downloads/fe1-assets-2026-12-06-8e41304.7z"
   }
  ],
  "fe2": [
@@ -14,7 +15,8 @@
    "manifest_sha256": "3c9ad0771b2c3bce968112998d46bb2dcfdae026089d7e9b06f5ae66dcb59a82",
    "archive": "fe2-assets-2026-12-06-8e41304.7z",
    "archive_size": 24260729539,
-   "archive_sha256": "178476b798e83135500904dd0321687d9b0fe265c499972b0c4132ff79837de2"
+   "archive_sha256": "178476b798e83135500904dd0321687d9b0fe265c499972b0c4132ff79837de2",
+   "url": "https://cdn.feremaster.us/downloads/fe2-assets-2026-12-06-8e41304.7z"
   }
  ]
 }
