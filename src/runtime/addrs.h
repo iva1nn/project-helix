@@ -23,6 +23,7 @@ typedef struct FeAddrs {
     uint32_t cdmix, stereo_fn, mono_fn, vol_word, vol_fn, music_fn, music2, snd_id;
     uint32_t agent[5];
     uint32_t area, zone, room_change, room_logic;
+    uint32_t glyph_gp; /* FE1: gp offset of the text routine's primitive pointer (USA 0x428, Europe 0x418) */
 } FeAddrs;
 
 const FeAddrs *fe_addrs(void);

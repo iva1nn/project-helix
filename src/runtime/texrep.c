@@ -48,10 +48,13 @@ static Rep *reps;
 static int nreps;
 static char loaded_dir[1100];
 
-typedef struct { int x, y, w, h; uint64_t hash; int first; unsigned font; } Block; /* first: index of its first Rep;
-                                                                                font: a native font rebuild (fonts.c) */
+typedef struct { int x, y, w, h; uint64_t hash; int first; unsigned font; unsigned plate; } Block; /* first: index of its first Rep;
+                                                                                font: a native font rebuild (fonts.c);
+                                                                                plate: a menu label or upscale (plates.c) */
 const void *fonts_find(uint64_t hash);
 unsigned fonts_texture(const void *atlas, int x, int y);
+const void *plates_find(uint64_t hash);
+unsigned plates_texture(const void *plate, int x, int y);
 #define MAXBLOCKS 1024
 static Block blocks[MAXBLOCKS];
 static int nblocks;
@@ -233,12 +236,22 @@ void texrep_upload(int x, int y, int w, int h) {
     /* the games' fonts: rebuilt natively from TrueType, before (and without) any texture pack */
     const void *fa = fonts_find(hash);
     if (fa && nblocks < MAXBLOCKS) {
-        if (!hw_active) { blocks[nblocks++] = (Block){x, y, w, h, hash, -1, 0}; return; }
+        if (!hw_active) { blocks[nblocks++] = (Block){x, y, w, h, hash, -1, 0, 0}; return; }
         unsigned tex = fonts_texture(fa, x, y);
-        if (tex) { blocks[nblocks++] = (Block){x, y, w, h, hash, -1, tex}; return; }
+        if (tex) { blocks[nblocks++] = (Block){x, y, w, h, hash, -1, tex, 0}; return; }
     }
-    if (!nreps) return;
-    int f = first_rep(hash);
+    /* a picture the pack already redrew (the USA sheets, and the Europe menu sheets added beside
+     * them) wins over the typeset fallback */
+    int f = nreps ? first_rep(hash) : -1;
+    if (f < 0) {
+        const void *pl = plates_find(hash);
+        if (pl && nblocks < MAXBLOCKS) {
+            if (!hw_active) { blocks[nblocks++] = (Block){x, y, w, h, hash, -1, 0, 0}; return; }
+            unsigned ptex = plates_texture(pl, x, y);
+            if (ptex) { blocks[nblocks++] = (Block){x, y, w, h, hash, -1, 0, ptex}; return; }
+        }
+        return;
+    }
     if (dbg_tex > 0 && w * h >= 64 && !(w == 16 && h == 160)) {
         static int n;
         int dma2_busy(void);
@@ -250,7 +263,7 @@ void texrep_upload(int x, int y, int w, int h) {
         if (!warned++) LOG("textures: block table full (%d) at frame %llu\n", nblocks, (unsigned long long)frame_count);
     }
     if (f < 0 || nblocks >= MAXBLOCKS) return;
-    blocks[nblocks++] = (Block){x, y, w, h, hash, f, 0};
+    blocks[nblocks++] = (Block){x, y, w, h, hash, f, 0, 0};
     if (!hw_active) return;
     /* a large picture (menu, loading screen): decode its images now, the first draw follows within a few
      * frames (small blocks may have an image per palette row: decoded when drawn) */
@@ -281,6 +294,13 @@ void texrep_apply(HwState *st, int umin, int vmin, int umax, int vmax) {
         if (b->font) { /* a native font rebuild: an index map, 4-bit */
             if (st->depth != 0) return;
             st->rtex = b->font;
+            st->rmode = 2;
+            st->rox = (float)bx; st->roy = (float)by;
+            st->rsw = (float)(b->w * ppw); st->rsh = (float)b->h;
+            return;
+        }
+        if (b->plate) { /* menu label or upscale: an index map at either bit depth, coloured by the live CLUT */
+            st->rtex = b->plate;
             st->rmode = 2;
             st->rox = (float)bx; st->roy = (float)by;
             st->rsw = (float)(b->w * ppw); st->rsh = (float)b->h;
@@ -344,11 +364,17 @@ void texrep_state(StIO *io) {
     if (!texrep_enabled) return;
     load_index();
     for (int i = 0; i < n && nblocks < MAXBLOCKS; i++) {
-        if (!hw_active) { blocks[nblocks++] = (Block){r[i].x, r[i].y, r[i].w, r[i].h, r[i].hash, -1, 0}; continue; }
+        if (!hw_active) { blocks[nblocks++] = (Block){r[i].x, r[i].y, r[i].w, r[i].h, r[i].hash, -1, 0, 0}; continue; }
         const void *fa = fonts_find(r[i].hash);
         unsigned tex = fa ? fonts_texture(fa, r[i].x, r[i].y) : 0;
-        int f = tex ? -1 : nreps ? first_rep(r[i].hash) : -1;
-        if (!tex && f < 0) continue;
-        blocks[nblocks++] = (Block){r[i].x, r[i].y, r[i].w, r[i].h, r[i].hash, f, tex};
+        if (tex) { blocks[nblocks++] = (Block){r[i].x, r[i].y, r[i].w, r[i].h, r[i].hash, -1, tex, 0}; continue; }
+        int f = nreps ? first_rep(r[i].hash) : -1;
+        if (f < 0) {
+            const void *pl = plates_find(r[i].hash);
+            unsigned ptex = pl ? plates_texture(pl, r[i].x, r[i].y) : 0;
+            if (ptex) { blocks[nblocks++] = (Block){r[i].x, r[i].y, r[i].w, r[i].h, r[i].hash, -1, 0, ptex}; continue; }
+            continue;
+        }
+        blocks[nblocks++] = (Block){r[i].x, r[i].y, r[i].w, r[i].h, r[i].hash, f, 0, 0};
     }
 }

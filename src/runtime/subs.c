@@ -22,7 +22,7 @@ static SubsGame *game;
 static int text_idx, dbg;
 
 #define MAXL 4
-typedef struct { char s[128]; int y; } Line;
+typedef struct { char s[384]; int y; } Line;
 static Line line[MAXL];
 static int nline;
 static uint64_t line_frame = ~0ull; /* the game frame that drew them */
@@ -32,10 +32,13 @@ extern void (*hw_overlay_draw)(int w, int h);
 int fonts_dialogue_char(int c);
 int ui_unavailable(void);
 
-/* where the text routine writes its next glyph: FE2 the frame's glyph array at its count, FE1 a pointer */
+/* where the text routine writes its next glyph: FE2 the frame's glyph array at its count, FE1 a pointer.
+ * Fear Effect 1 Europe keeps that pointer at gp+0x418 (the USA exe uses gp+0x428); the wrong word misses
+ * the quads, so the original line stays under the port's text. */
 static uint32_t next_glyph(void) {
-    if (game->fe1) return mem_r32(R28 + 0x428u);
-    uint32_t base = mem_r32(fe_addrs()->glyph_base + 4u * mem_r32(fe_addrs()->buf_word));
+    const FeAddrs *a = fe_addrs();
+    if (game->fe1) return mem_r32(R28 + a->glyph_gp);
+    uint32_t base = mem_r32(a->glyph_base + 4u * mem_r32(a->buf_word));
     return base + 40u * (uint32_t)(int32_t)(int16_t)mem_r16(R28 + 0x7C6u);
 }
 
@@ -44,7 +47,19 @@ static void keep(uint32_t s, int y) {
     if (nline == MAXL) return;
     Line *l = &line[nline];
     int n = 0;
-    for (int c; n < (int)sizeof l->s - 1 && (c = mem_r8(s + (uint32_t)n)) != 0; n++) l->s[n] = (char)fonts_dialogue_char(c);
+    for (uint32_t i = 0; n < (int)sizeof l->s - 4; i++) {
+        int c = mem_r8(s + i);
+        if (!c || i > 240) break;
+        int cp = fonts_dialogue_char(c);
+        if (cp < 32) cp = ' ';
+        if (cp < 0x80) l->s[n++] = (char)cp;
+        else if (cp < 0x800) { l->s[n++] = (char)(0xC0 | (cp >> 6)); l->s[n++] = (char)(0x80 | (cp & 63)); }
+        else {
+            l->s[n++] = (char)(0xE0 | (cp >> 12));
+            l->s[n++] = (char)(0x80 | ((cp >> 6) & 63));
+            l->s[n++] = (char)(0x80 | (cp & 63));
+        }
+    }
     while (n && l->s[n - 1] == ' ') n--;
     l->s[n] = 0;
     l->y = y;
