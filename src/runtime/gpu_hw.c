@@ -882,10 +882,11 @@ void hw_state_loaded(void) {
  * defaults, in the fork's order: bloom, vignette, grain (NOTES.md "Picture effects"). The picture is drawn into
  * fx_tex (window-sized); fx_apply draws it into the window with the effects, over the picture's rectangle only.
  * The HUD strips and the menu are drawn after, so they stay crisp. */
-int fx_bloom = 1, fx_vignette = 1, fx_grain = 1;
+int fx_bloom = 1, fx_vignette = 1, fx_grain = 1, fx_crt = 0;
 float fx_bloom_intensity = 0.8f, fx_bloom_threshold = 0.7f, fx_bloom_radius = 1.0f, fx_bloom_halo = 0.5f;
 float fx_vignette_strength = 0.3f, fx_vignette_start = 0.45f, fx_vignette_softness = 0.55f;
 float fx_grain_strength = 1.0f, fx_grain_rows = 640.0f, fx_grain_refresh = 24.0f;
+float fx_crt_curvature = 0.15f, fx_crt_scanline = 0.65f, fx_crt_mask = 0.40f, fx_crt_bright = 1.20f;
 
 static GLuint fx_tex, fx_fbo, fx_q1, fx_q1_fbo, fx_q2, fx_q2_fbo, fx_e1, fx_e1_fbo, fx_e2, fx_e2_fbo;
 static GLuint prog_fx_pre, prog_fx_blur, prog_fx_down, prog_fx_final;
@@ -1055,6 +1056,80 @@ static void fx_apply(int px, int py, int pw, int ph, int win_w, int win_h) {
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+/* CRT display filter (scanlines, aperture grille, barrel curvature) over the whole composed frame, HUD included.
+ * Off by default: it is a CRT look for the original picture, not part of the remaster's bloom/vignette/grain. */
+static GLuint crt_src, prog_crt;
+static int crt_w, crt_h, crt_failed;
+static const char *fs_crt =
+    "#version 330 core\n"
+    "uniform sampler2D u_src; uniform vec2 u_size; uniform vec4 u_crt; in vec2 v_uv; out vec4 o;\n"
+    "vec2 curve(vec2 uv){ uv = uv * 2.0 - 1.0; vec2 k = uv.yx * (u_crt.x * 0.22); uv *= 1.0 + k * k; return uv * 0.5 + 0.5; }\n"
+    "void main(){\n"
+    "  vec2 uv = curve(v_uv);\n"
+    "  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    "  vec2 ts = 1.0 / u_size;\n"
+    "  vec3 c = texture(u_src, uv).rgb;\n"
+    "  c += texture(u_src, uv + vec2(0.0, ts.y)).rgb * (0.14 * u_crt.y);\n"
+    "  c += texture(u_src, uv - vec2(0.0, ts.y)).rgb * (0.08 * u_crt.y);\n"
+    "  float scan = 0.52 + 0.48 * cos(uv.y * 240.0 * 6.28318530718);\n"
+    "  c *= mix(1.0, scan, u_crt.y);\n"
+    "  float mx = fract(gl_FragCoord.x / 3.0);\n"
+    "  vec3 mask = mx < 0.333 ? vec3(1.05, 0.72, 0.72) : mx < 0.666 ? vec3(0.72, 1.05, 0.72) : vec3(0.72, 0.72, 1.08);\n"
+    "  c *= mix(vec3(1.0), mask, u_crt.z);\n"
+    "  vec2 e = uv * (1.0 - uv);\n"
+    "  c *= smoothstep(0.0, 0.012, e.x) * smoothstep(0.0, 0.018, e.y);\n"
+    "  vec2 d = uv - 0.5; c *= 1.0 - 0.18 * dot(d, d) * 4.0;\n"
+    "  o = vec4(clamp(c * u_crt.w, 0.0, 1.0), 1.0);\n"
+    "}\n";
+
+static int crt_ready(int win_w, int win_h) {
+    if (!fx_crt || crt_failed || win_w < 16 || win_h < 16) return 0;
+    if (!prog_crt) {
+        prog_crt = link(vs_fx, fs_crt);
+        if (!prog_crt) {
+            LOG("hw renderer: CRT filter off (shader)\n");
+            crt_failed = 1;
+            return 0;
+        }
+    }
+    if (!crt_src || crt_w != win_w || crt_h != win_h) {
+        if (!crt_src) glGenTextures(1, &crt_src);
+        glBindTexture(GL_TEXTURE_2D, crt_src);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, win_w, win_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        crt_w = win_w;
+        crt_h = win_h;
+    }
+    return 1;
+}
+
+static void crt_apply(int win_w, int win_h) {
+    if (!crt_ready(win_w, win_h)) return;
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, screen_fbo);
+    glBindTexture(GL_TEXTURE_2D, crt_src);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, win_w, win_h);
+    glBindFramebuffer(GL_FRAMEBUFFER, screen_fbo);
+    glViewport(0, 0, win_w, win_h);
+    glUseProgram(prog_crt);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, crt_src);
+    glUniform1i(glGetUniformLocation(prog_crt, "u_src"), 0);
+    glUniform2f(glGetUniformLocation(prog_crt, "u_size"), (float)win_w, (float)win_h);
+    glUniform4f(glGetUniformLocation(prog_crt, "u_crt"),
+                fx_crt_curvature < 0 ? 0 : fx_crt_curvature,
+                fx_crt_scanline < 0 ? 0 : fx_crt_scanline > 1 ? 1 : fx_crt_scanline,
+                fx_crt_mask < 0 ? 0 : fx_crt_mask > 1 ? 1 : fx_crt_mask,
+                fx_crt_bright > 0.2f ? fx_crt_bright : 0.2f);
+    glBindVertexArray(vao_empty);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
 /* vx..vh: the 4:3 viewport for the full frame (window pixels, y from the top) */
 void hw_present(const GpuDisplay *d, int vx, int vy, int vw, int vh, int win_w, int win_h) {
     hw_flush();
@@ -1162,6 +1237,7 @@ void hw_present(const GpuDisplay *d, int vx, int vy, int vw, int vh, int win_w, 
         glUniform1i(u_key_loc, 0);
     }
     if (hw_overlay_draw) { ui_target_fbo = screen_fbo; hw_overlay_draw(win_w, win_h); } /* the port's menu, notices */
+    crt_apply(win_w, win_h); /* CRT over the composed frame, HUD included */
     if (!screen_fbo) {
         if (hw_before_swap) hw_before_swap();
         /* a frame drawn from a native stand-in for a late 8x movie picture (a room change) is not shown: the
@@ -1279,6 +1355,7 @@ void hw_present_rgb(const uint32_t *rgb, int w, int h, int vx, int vy, int vw, i
     /* rows of rgb go top-down: flip while blitting */
     glBlitFramebuffer(0, 0, w, h, vx, vy + vh, vx + vw, vy, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     if (fx) fx_apply(vx, win_h - vy - vh, vw, vh, win_w, win_h); /* the blit's y is from the bottom */
+    crt_apply(win_w, win_h);
     if (hw_before_swap) hw_before_swap();
     SDL_GL_SwapWindow(glwin);
 }
