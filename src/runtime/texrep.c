@@ -17,6 +17,7 @@
 #include "port.h"
 #include <SDL2/SDL.h>
 #include "hw.h"
+#include "addrs.h"
 #define XXH_INLINE_ALL
 #include "third_party/xxhash.h"
 #define STB_IMAGE_IMPLEMENTATION
@@ -104,15 +105,11 @@ static void add_dir(const char *dir, int idx) {
 
 /* the pack of the inserted disc (each disc has its own serial and pack) */
 static void load_index(void) {
-    static const char *fe1[4] = {"SLUS-00920", "SLUS-01056", "SLUS-01057", "SLUS-01058"};
-    static const char *fe2[4] = {"SLUS-01266", "SLUS-01275", "SLUS-01276", "SLUS-01277"};
-    int is1 = !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9);
-    int is2 = !strncmp(game_serial, "SLUS-0126", 9) || !strncmp(game_serial, "SLUS-0127", 9);
     char root[1024], dir[1100];
     if (texrep_root[0]) snprintf(root, sizeof root, "%s", texrep_root);
     else snprintf(root, sizeof root, "%s/textures", fe_data_game[0] ? fe_data_game : ".");
-    snprintf(dir, sizeof dir, "%s/%s/replacements", root,
-             is1 ? fe1[disc_current & 3] : is2 ? fe2[disc_current & 3] : game_serial);
+    const char *folder = fe_pack_serial();
+    snprintf(dir, sizeof dir, "%s/%s/replacements", root, folder);
     if (!strcmp(dir, loaded_dir)) return;
     snprintf(loaded_dir, sizeof loaded_dir, "%s", dir);
     /* the old disc's images stay as GL textures only while in use; simplest: keep them (a disc has ~100-460) */

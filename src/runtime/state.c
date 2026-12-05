@@ -26,6 +26,7 @@
 #include <sys/stat.h>
 #include "port.h"
 #include "hw.h"
+#include "addrs.h"
 #include "state.h"
 
 #ifndef FE_BUILD_ID
@@ -542,7 +543,8 @@ void state_vblank(void) {
 }
 
 void state_init(void) {
-    vsync_fn = strcmp(FE_GAME, "fe1") ? 0x800665CCu : 0x8006290Cu;
+    const FeAddrs *a = fe_addrs();
+    vsync_fn = a ? a->vsync : 0;
     for (int i = 0; i < recomp_image_count; i++)
         if (recomp_images[i].is_overlay) { overlay_base = recomp_images[i].base; break; }
     if (hook_index(vsync_fn) < 0) { LOG("state: no VSync function at %08X: save states off\n", vsync_fn); vsync_fn = 0; return; }

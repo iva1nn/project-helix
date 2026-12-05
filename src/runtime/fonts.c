@@ -10,6 +10,7 @@
 #include "hw.h"
 #include "third_party/stb_truetype.h"
 #include "font_table.h"
+#include "addrs.h"
 
 #define NATL (int)(sizeof font_atlases / sizeof *font_atlases)
 #define NFACE (int)(sizeof font_faces / sizeof *font_faces)
@@ -21,7 +22,7 @@ static int face_state[NFACE]; /* 0 not tried, 1 loaded, -1 missing */
 static unsigned atlas_tex[NATL];
 static int atlas_scale[NATL];
 
-static int game_is_fe1(void) { return !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9); }
+static int game_is_fe1(void) { return fe_is_fe1(); }
 
 static const FontAtlas *dialogue; /* the dialogue / subtitle font (face 1) last uploaded */
 

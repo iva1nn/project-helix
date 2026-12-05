@@ -28,7 +28,7 @@ same two folders. `install.bat` and `install.sh` still work if you prefer to cop
 
 - **Windows 10 or 11** (64-bit) and a graphics card with OpenGL 3.3, **or a Steam Deck** (SteamOS 3; see
   [Steam Deck / SteamOS](#steam-deck--steamos))
-- **Your own disc images:** all four discs of the game, USA version (see [Supported discs](#supported-discs))
+- **Your own disc images:** all four discs of one edition (see [Supported discs](#supported-discs))
 - **The asset pack** for your game, from [feremaster.us/downloads](https://feremaster.us/downloads)
   (see [Asset packs](#asset-packs))
 - **Free disk space:** about 21 GB for Fear Effect, 33 GB for Fear Effect 2, plus room for the archive while you
@@ -123,14 +123,16 @@ Desktop Mode.
 | Game | Version | Disc serials |
 |---|---|---|
 | Fear Effect | USA | SLUS-00920, SLUS-01056, SLUS-01057, SLUS-01058 |
+| Fear Effect | Europe | SLES-02166, SLES-12166, SLES-22166, SLES-32166 |
 | Fear Effect 2: Retro Helix | USA **v1.1** | SLUS-01266, SLUS-01275, SLUS-01276, SLUS-01277 |
+| Fear Effect 2: Retro Helix | Europe | SLES-03386, SLES-13386, SLES-23386, SLES-33386 |
 
 - **Works:** BIN/CUE, or raw `.bin` / `.img` files (2352-byte sectors), as made by redump-style dumping tools.
 - **Checked before the game is built:** each data track's size and CRC32 must match the Redump image of that
   disc (Fear Effect USA, and Fear Effect 2 USA v1.1). A short, damaged or different dump is refused.
 - **Doesn't work:** a 2048-byte `.iso`, because it lacks the audio and movie data. Convert `.chd`, `.pbp` and
   `.ecm` images to BIN/CUE first.
-- **Not supported:** other regions and Fear Effect 2 v1.0. The installer tells you if it finds one.
+- **Not supported:** other regions (including other European catalogue numbers) and Fear Effect 2 v1.0. The installer tells you if it finds one. A set has to be one edition: four USA discs, or four Europe discs.
 
 ## Asset packs
 

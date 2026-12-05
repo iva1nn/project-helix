@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "hw.h"
+#include "addrs.h"
 #include "state.h"
 
 int agent_on;
@@ -201,8 +202,8 @@ static int fe2_text_probe(void) {
 }
 
 void agent_init(void) {
-    if (!agent_on || strcmp(FE_GAME, "fe2")) return;
-    static const uint32_t fns[] = {0x8004AA74u, 0x8004A7DCu, 0x8004A9E4u, 0x8004AC48u, 0x8004AC74u};
+    const FeAddrs *a = fe_addrs();
+    if (!agent_on || !a || a->fe1) return;
     for (int i = 0; i < 5; i++)
-        if (hook_index(fns[i]) >= 0) hook_register(fns[i], fe2_text_probe);
+        if (a->agent[i] && hook_index(a->agent[i]) >= 0) hook_register(a->agent[i], fe2_text_probe);
 }

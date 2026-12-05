@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "hw.h"
+#include "addrs.h"
 
 uint16_t vram[1024 * 512];
 int (*gpu_upload_hook)(int x, int y, int w, int h);
@@ -344,7 +345,7 @@ static void dirty_rows(int y0, int y1) {
  * (middle base+0..24, cap base+47..55, 18-20 rows high). */
 static void hud_box_uv_fix(Vtx *v, const TexState *ts) {
     if (ts->depth != 0) return;
-    int fe1 = !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9);
+    int fe1 = fe_is_fe1();
     int umin = 255, umax = 0, vmin = 255, vmax = 0;
     for (int i = 0; i < 4; i++) {
         if (v[i].u < umin) umin = v[i].u;

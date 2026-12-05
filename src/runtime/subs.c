@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <SDL2/SDL.h>
 #include "hw.h"
+#include "addrs.h"
 #include "ui.h"
 
 typedef struct {
@@ -15,11 +16,9 @@ typedef struct {
     uint32_t site[2];  /* return addresses of its two subtitle calls (first, second line) */
     int fe1;
 } SubsGame;
+static SubsGame *game;
 
-/* FE2: 8005A8D0 (after the flag test at 8005A9F8, byte 0x8007B914); FE1: 80056AAC (flag 0x80077804) */
-static const SubsGame FE2 = {0x8004AD48u, {0x8005A9D0u, 0x8005A9E8u}, 0};
-static const SubsGame FE1 = {0x80048C60u, {0x80056BC8u, 0x80056BECu}, 1};
-static const SubsGame *game;
+/* where the text routine writes its next glyph: FE2 the frame's glyph array at its count, FE1 a pointer */
 static int text_idx, dbg;
 
 #define MAXL 4
@@ -36,7 +35,7 @@ int ui_unavailable(void);
 /* where the text routine writes its next glyph: FE2 the frame's glyph array at its count, FE1 a pointer */
 static uint32_t next_glyph(void) {
     if (game->fe1) return mem_r32(R28 + 0x428u);
-    uint32_t base = mem_r32(0x80082E48u + 4u * mem_r32(0x80085448u));
+    uint32_t base = mem_r32(fe_addrs()->glyph_base + 4u * mem_r32(fe_addrs()->buf_word));
     return base + 40u * (uint32_t)(int32_t)(int16_t)mem_r16(R28 + 0x7C6u);
 }
 
@@ -72,9 +71,11 @@ static int text_hook(void) {
 }
 
 void subs_init(void) {
-    if (!strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9)) game = &FE1;
-    else if (!strncmp(game_serial, "SLUS-0126", 9) || !strncmp(game_serial, "SLUS-0127", 9)) game = &FE2;
-    else return;
+    const FeAddrs *a = fe_addrs();
+    if (!a) return;
+    static SubsGame live;
+    live.text_fn = a->text_fn; live.site[0] = a->sub0; live.site[1] = a->sub1; live.fe1 = a->fe1;
+    game = &live;
     dbg = getenv("FE_DBG_SUBS") != 0;
     text_idx = hook_index(game->text_fn);
     if (text_idx < 0) { game = 0; return; }

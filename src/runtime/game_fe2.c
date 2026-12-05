@@ -6,20 +6,18 @@
 #include <SDL2/SDL.h>
 #include "hw.h"
 #include "props.h"
+#include "addrs.h"
 
 #define SWAP_OVERLAY_ID 0x0000000Cu
-#define OVERLAY_BASE 0x800AF0C8u
-#define WANTED_DISC 0x80082E94u
+static uint32_t OVERLAY_BASE, WANTED_DISC, FE1_MODULE, FE1_WANTED_DISC;
 
 int opt_no_autoswap;
 
 /* Fear Effect 1 (SLUS-00920, 01056-01058) has the same disc check (FE1 0x8004CCD8 = FE2 0x8004F034): on a
  * mismatch it sets the module word (0x80082D6C) to 9, the swap screen, with the wanted disc at gp+0x604 */
-#define FE1_MODULE 0x80082D6Cu
-#define FE1_WANTED_DISC 0x80082BE8u
 #define FE1_SWAP_MODULE 9u
 
-static int is_fe1(void) { return !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9); }
+static int is_fe1(void) { return fe_is_fe1(); }
 static void standin_vblank(void);
 static int wait; /* frames the swap screen has been up with the drive idle (save states keep it) */
 
@@ -34,7 +32,7 @@ void game_vblank(void) {
                            (unsigned long long)frame_count);
         last = m;
     }
-    if (!fe1 && strncmp(game_serial, "SLUS-0126", 9) && strncmp(game_serial, "SLUS-0127", 9)) return;
+    if (!fe1 && !fe_is_fe2()) return;
     if (opt_no_autoswap || disc_count < 2) return;
     if (fe1 ? mem_r32(FE1_MODULE) != FE1_SWAP_MODULE : mem_r32(OVERLAY_BASE) != SWAP_OVERLAY_ID) { wait = 0; return; }
     int wanted = (int)(int8_t)mem_r8(fe1 ? FE1_WANTED_DISC : WANTED_DISC);
@@ -62,7 +60,7 @@ void game_vblank(void) {
 
 /* FE2 addresses; FE1 has the same player 0x28 bytes lower (FE1 0x8003BE94 = FE2 0x8003EBFC reads the frame
  * number) and libcd's StGetNext at 0x80061D3C (tools/match_code.py) */
-static uint32_t ST_GET_NEXT = 0x800659FCu, STR_FRAME_NO = 0x800A4FDCu, BUF_STRUCT0 = 0x800A4FB0u, BUF_STRUCT1 = 0x800A4FB4u;
+static uint32_t ST_GET_NEXT, STR_FRAME_NO, BUF_STRUCT0, BUF_STRUCT1;
 
 int remaster_on = 1;
 static char remaster_work[1024];
@@ -565,9 +563,13 @@ static void movie_seek_hook(uint32_t sector) {
 }
 
 void game_init(const char *remaster_dir) {
-    int fe1 = is_fe1();
-    if (!fe1 && strncmp(game_serial, "SLUS-0126", 9) && strncmp(game_serial, "SLUS-0127", 9)) return;
-    if (fe1) { ST_GET_NEXT = 0x80061D3Cu; STR_FRAME_NO = 0x800A4FB4u; BUF_STRUCT0 = 0x80092F58u; BUF_STRUCT1 = 0x80092F5Cu; }
+    const FeAddrs *a = fe_addrs();
+    if (a) {
+        OVERLAY_BASE = a->overlay_base; WANTED_DISC = a->wanted_disc;
+        FE1_MODULE = a->module_word; FE1_WANTED_DISC = a->wanted_disc;
+        ST_GET_NEXT = a->st_get; STR_FRAME_NO = a->str_frame; BUF_STRUCT0 = a->buf0; BUF_STRUCT1 = a->buf1;
+    }
+    if (!a) return;
     fe_game = 1; /* the movie piece rule applies with or without the remaster */
     if (!remaster_dir || !hw_active) return;
     snprintf(remaster_work, sizeof remaster_work, "%s", remaster_dir);

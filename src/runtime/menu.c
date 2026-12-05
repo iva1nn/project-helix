@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <SDL2/SDL.h> /* before hw.h: recomp.h's register names clash with Windows headers */
 #include "hw.h"
+#include "addrs.h"
 #include "input.h"
 #include "ui.h"
 #include "gameopt.h"
@@ -506,15 +507,17 @@ static void ex_go(int state) {
 /* which button walks the game one step further: towards the target (enter) or back to its main menu (return) */
 static uint16_t ex_step(int enter) {
     if (game_fe1()) {
-        uint32_t m = mem_r32(0x80082D6Cu);
+        const FeAddrs *a = fe_addrs();
+        uint32_t m = mem_r32(a->module_word);
         if (!enter) return 0x1000;                                          /* Triangle: back */
         if (m == 2) return 0x4000;                                          /* main menu: Cross on Options */
         if (m == 3) return gopt_cursor() == 4 ? 0x4000 : 0x0040;            /* options: Down to Credits, Cross */
         return 0x1000;                                                      /* sound / controls: back */
     }
-    int n = mem_r8(0x800BC9DCu), t = mem_r8(0x800BC9DDu), sub = mem_r8(0x800BC9DEu);
+    const FeAddrs *a = fe_addrs();
+    int n = mem_r8(a->shell_now), t = mem_r8(a->shell_tgt), sub = mem_r8(a->shell_sub);
     if (!enter) {
-        if (t == 0x11 && sub == 3) return mem_r8(0x800BC9E8u) == 11 ? 0x4000 : 0x0010; /* controls: EXIT row, Cross */
+        if (t == 0x11 && sub == 3) return mem_r8(a->exit_row) == 11 ? 0x4000 : 0x0010; /* controls: EXIT row, Cross */
         return 0x1000;                                                      /* Triangle: back */
     }
     if (n == 8 && t == 8) return 0x4000;                                    /* main menu: Cross on OPTIONS */
@@ -546,8 +549,9 @@ static void excursion_frame(void) {
             if (!game_fe1() || display_black() || ++ex_wait >= 400) { ex_go(EX_SHOW); input_blocked = 0; return; }
             break;
         }
-        if (!game_fe1() && mem_r8(0x800BC9DCu) == 0x11 && mem_r8(0x800BC9DDu) == 0x11 && mem_r8(0x800BC9DEu) == 4 &&
-            mem_r32(0x800BCA78u) == 0) { /* the extras screen's own flag: the gallery is not unlocked yet */
+        const FeAddrs *a = fe_addrs();
+        if (!game_fe1() && mem_r8(a->shell_now) == 0x11 && mem_r8(a->shell_tgt) == 0x11 && mem_r8(a->shell_sub) == 4 &&
+            mem_r32(a->gallery) == 0) { /* the extras screen's own flag: the gallery is not unlocked yet */
             osd_show("The art gallery opens once the game is finished");
             ex_go(EX_RETURN);
             break;

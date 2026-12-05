@@ -588,8 +588,15 @@ def cue_files(cue):
     return out
 
 
+def editions_of(g):
+    """USA (the top-level discs) and any further editions (Europe) of one game."""
+    out = [{"version": g["version"], "exe_sha1": g["exe_sha1"], "discs": g["discs"]}]
+    out += g.get("also", [])
+    return out
+
+
 def identify(path, image):
-    """-> (game, disc number, problem or None); image = the data track's file"""
+    """-> (game, disc number, problem or None, edition or None); image = the data track's file"""
     cut = "the image is incomplete (shorter than its own file table): copy or dump it again"
     try:
         d = Disc(image)
@@ -597,34 +604,35 @@ def identify(path, image):
         # the image must hold every file of the disc (a cut-off copy or download would fail later in the game)
         end = max(lba + (size + 2047) // 2048 for lba, size in fs.values())
         if Path(image).stat().st_size // SECTOR < end:
-            return None, None, cut
+            return None, None, cut, None
         cnf = d.file("/SYSTEM.CNF").decode("ascii", "replace")
     except PermissionError:
-        return None, None, "cannot be read: another program has it open (an emulator, a mounting tool). Close it."
+        return None, None, "cannot be read: another program has it open (an emulator, a mounting tool). Close it.", None
     except Exception:
-        return None, None, "not a PlayStation disc image, or a damaged one"
+        return None, None, "not a PlayStation disc image, or a damaged one", None
     m = re.search(r"BOOT\s*=\s*cdrom:\\*([^;\s]+)", cnf, re.I)
     if not m:
-        return None, None, "not a PlayStation game disc"
+        return None, None, "not a PlayStation game disc", None
     boot = "/" + m.group(1).upper().replace("\\", "/")
     serial = boot.strip("/").replace("_", "-").replace(".", "")
     try:
         for game, g in GAMES.items():
-            for n, want in g["discs"].items():
-                if want["serial"] != serial:
-                    continue
-                for f, sha in want["files"].items():
-                    if f not in fs or hashlib.sha1(d.file(f)).hexdigest() != sha:
-                        return game, int(n), ("a different version of %s disc %s (%s): the port needs %s" % (
-                            g["title"], n, serial, g["version"]))
-                bad = known_dump_error(image, g["title"], n, serial, want)
-                if bad:
-                    return game, int(n), bad
-                return game, int(n), None
+            for ed in editions_of(g):
+                for n, want in ed["discs"].items():
+                    if want["serial"] != serial:
+                        continue
+                    for f, sha in want["files"].items():
+                        if f not in fs or hashlib.sha1(d.file(f)).hexdigest() != sha:
+                            return game, int(n), ("a different version of %s disc %s (%s): the port needs %s" % (
+                                g["title"], n, serial, ed["version"])), None
+                    bad = known_dump_error(image, g["title"], n, serial, want)
+                    if bad:
+                        return game, int(n), bad, None
+                    return game, int(n), None, ed
     except Exception:
-        return None, None, "a damaged disc image (its files cannot be read)"
-    known = ", ".join("%s (%s)" % (g["title"], g["version"]) for g in GAMES.values())
-    return None, None, "a disc of another game or version (%s); supported: %s" % (serial, known)
+        return None, None, "a damaged disc image (its files cannot be read)", None
+    known = ", ".join("%s (%s)" % (g["title"], ed["version"]) for g in GAMES.values() for ed in editions_of(g))
+    return None, None, "a disc of another game or version (%s); supported: %s" % (serial, known), None
 
 
 MARK = "REM written by the installer (install.bat) from "
@@ -864,8 +872,8 @@ def adopt_assets(folder):
 
 
 def scan_discs(extra=()):
-    """-> {game: {n: (image as given, data-track file)}}, [problems], [notes]"""
-    found, problems, notes = {}, [], []
+    """-> {game: {n: (image as given, data-track file)}}, [problems], [notes], {game: exe sha1}"""
+    found, problems, notes, shas = {}, [], [], {}
     DISCS.mkdir(exist_ok=True)
     files = []
     for p in DISCS.rglob("*"):
@@ -934,15 +942,21 @@ def scan_discs(extra=()):
         except OSError as e:
             problems.append("%s: cannot be read (%s)" % (rel(p), e.strerror or e))
     for given, image in images:
-        game, n, prob = identify(given, image)
+        game, n, prob, ed = identify(given, image)
         if prob:
             problems.append("%s: %s" % (rel(given), prob))
             continue
+        prev = shas.get(game)
+        if prev and prev != ed["exe_sha1"]:
+            problems.append("%s: %s edition, but another %s disc is a different edition. Use one edition for all four discs." % (
+                rel(given), ed["version"], GAMES[game]["title"]))
+            continue
+        shas[game] = ed["exe_sha1"]
         if n in found.setdefault(game, {}):
             notes.append("%s disc %d found twice, using %s" % (GAMES[game]["title"], n, rel(found[game][n][0])))
             continue
         found[game][n] = (given, image)
-    return found, problems, notes
+    return found, problems, notes, shas
 
 
 def stray_images():
@@ -1003,7 +1017,7 @@ def tree_hash(paths):
     return h.hexdigest()
 
 
-def build(game, cues, rebuild, w64, sdl):
+def build(game, cues, rebuild, w64, sdl, exe_sha1):
     g = GAMES[game]
     sfx = "" if game == "fe2" else "_" + game
     gen = SRC / ("gen" + sfx)
@@ -1029,7 +1043,7 @@ def build(game, cues, rebuild, w64, sdl):
         shutil.copy2(src, dst)
     info = gen / "build_info.json"
     try:
-        regen = json.loads(info.read_text()).get("exe_sha1") != g["exe_sha1"] or rstamp.read_text() != recomp_id
+        regen = json.loads(info.read_text()).get("exe_sha1") != exe_sha1 or rstamp.read_text() != recomp_id
     except (OSError, ValueError):
         regen = True
     if free_gb() < 1.0:
@@ -1260,7 +1274,7 @@ def run(args):
         for folder in args.launcher_assets:
             adopt_assets(folder)
     step("1/5 Your disc images (discs\\)")
-    found, problems, notes = scan_discs(args.launcher_disc)
+    found, problems, notes, shas = scan_discs(args.launcher_disc)
     for n in notes:
         say("  note:", n)
     for p in problems:
@@ -1325,7 +1339,7 @@ def run(args):
         if preparing:
             say("progress %.2f Building %s" % (0.45 + 0.40 * i / n_ready, GAMES[game]["title"]))
         cues = write_cues(game, have)
-        bld = build(game, cues, args.rebuild, w64, sdl)
+        bld = build(game, cues, args.rebuild, w64, sdl, shas[game])
         exe = install_game(game, bld, ff)
         say("  installed:", rel(exe))
         if not args.no_test:

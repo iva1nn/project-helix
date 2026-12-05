@@ -17,6 +17,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "hw.h"
+#include "addrs.h"
 
 int controls_directional = 1;
 
@@ -24,8 +25,7 @@ typedef struct {
     uint32_t pad_held, player_ptr, game_flags, pause_word, cam_obj_ptr, cam_target, cam_roll;
     int state_from_gp;
 } GameAddrs;
-static const GameAddrs FE2 = {0x80085590, 0x80082DDC, 0x80083020, 0x800854F0, 0x8008A514, 0x8008A47C, 0x8008A4AC, 1};
-static const GameAddrs FE1 = {0x800872D0, 0x80082B2C, 0x80082D60, 0x80087230, 0x8008C49C, 0x8008C404, 0x8008C434, 0};
+static GameAddrs live;
 
 #define STATE_GP_OFFSET 1888
 #define ACTOR_POS 60
@@ -212,7 +212,7 @@ static int select_game(void);
  * A close-up that keeps the room running with the player out of the picture (FE1's bomb vest) is the off-view rule's
  * (player_off_view), as before. */
 #define UPDATE_LIVE_FRAMES 8   /* vblanks since the game last updated the player */
-static const uint32_t UPDATE_FN[2] = {0x80031FE8u, 0x8002E6C8u}; /* FE2, FE1 */
+static uint32_t update_fn;
 static uint64_t upd_frame; /* frame_count + 1 of the game's last update of the player (0 never) */
 static int dbg_controls = -1, old_rule, old_reapply;
 enum { ON_PAD, NOT_RUN };
@@ -251,7 +251,7 @@ void controls_init(void) {
         old_reapply = getenv("FE_CONTROLS_OLD_REAPPLY") != 0; /* comparisons: the facing re-apply before 5 Nov (night) */
     }
     if (!select_game()) return;
-    hook_register(UPDATE_FN[game == &FE1], update_hook);
+    hook_register(update_fn, update_hook);
 }
 
 /* returns 1 when the pad's directions are replaced (send_up: report "Up") */
@@ -335,10 +335,14 @@ static int decide(uint16_t buttons, uint8_t lx, uint8_t ly, uint64_t frame, int 
 }
 
 static int select_game(void) {
-    if (!strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9)) game = &FE1;
-    else if (!strncmp(game_serial, "SLUS-0126", 9) || !strncmp(game_serial, "SLUS-0127", 9)) game = &FE2;
-    else game = 0;
-    return game != 0;
+    const FeAddrs *a = fe_addrs();
+    if (!a) { game = 0; return 0; }
+    live.pad_held = a->pad_held; live.player_ptr = a->player_ptr; live.game_flags = a->game_flags;
+    live.pause_word = a->pause_word; live.cam_obj_ptr = a->cam_obj; live.cam_target = a->cam_target;
+    live.cam_roll = a->cam_roll; live.state_from_gp = a->state_from_gp;
+    update_fn = a->update_fn;
+    game = &live;
+    return 1;
 }
 
 /* once per frame, after the pad state is set (and recorded) */

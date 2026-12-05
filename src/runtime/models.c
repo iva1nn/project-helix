@@ -13,6 +13,7 @@
 #include <math.h>
 #include <SDL2/SDL.h>
 #include "hw.h"
+#include "addrs.h"
 #include "models.h"
 #include "props.h"
 #include "mlook.h"
@@ -676,13 +677,13 @@ static int skin_hook(void) {
 void models_init(const char *remaster_dir) {
     /* FE2: part 0x800275B4, skin part 0x800276FC, buffer word 0x80085448; FE1 (same record layout, no
      * lighting call): 0x80025EDC, 0x80025FF0, 0x80087188 */
-    int fe1 = !strcmp(game_serial, "SLUS-00920") || !strncmp(game_serial, "SLUS-0105", 9);
-    if (!fe1 && strncmp(game_serial, "SLUS-0126", 9) && strncmp(game_serial, "SLUS-0127", 9)) return;
+    const FeAddrs *a = fe_addrs();
+    if (!a) return;
     /* the collision is also the directional controls' wall guard (coll_wall_guard), with either renderer */
     if (remaster_dir) snprintf(game_dir, sizeof game_dir, "%s", remaster_dir);
     if (!remaster_dir || !hw_active) return;
-    uint32_t part_fn = fe1 ? 0x80025EDCu : 0x800275B4u, skin_fn = fe1 ? 0x80025FF0u : 0x800276FCu;
-    buf_word = fe1 ? 0x80087188u : 0x80085448u;
+    uint32_t part_fn = a->part_fn, skin_fn = a->skin_fn;
+    buf_word = a->buf_word;
     /* the data folder: <game>/models; a remaster work folder (development): models/host */
     snprintf(host_dir, sizeof host_dir, "%s/models/swap.txt", remaster_dir);
     FILE *t = fopen(host_dir, "r");
