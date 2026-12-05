@@ -136,7 +136,7 @@ enum {
     X_STEREO, X_VOLUME, X_PORT_VOLUME,
     X_KEYS, X_PAD, X_DIRECTIONAL, X_CTLTYPE, X_VIBRATION, X_LAYOUT, X_PRESET,
     X_DIFFICULTY, X_SUBTITLES, X_AUTODRAW, X_BEACON, X_EXTRA,
-    X_REMASTER, X_FILL, X_SMOOTH, X_DISPLAY, X_BLOOM, X_BLOOM_I, X_VIG, X_VIG_S, X_GRAIN, X_GRAIN_S,
+    X_REMASTER, X_FILL, X_SMOOTH, X_DISPLAY, X_BLOOM, X_BLOOM_I, X_VIG, X_VIG_S, X_GRAIN, X_GRAIN_S, X_CRT,
     X_RESUME, X_CHEATS, X_CHEAT_HEALTH, X_CHEAT_AMMO, X_QUIT, X_QUIT_NO, X_QUIT_YES,
     X_MAP0, X_MAP_RESET = X_MAP0 + 8,
     X_BACK
@@ -167,7 +167,7 @@ static int page_rows(int p, int *r) {
         break;
     case P_VISUALS:
         r[n++] = X_REMASTER; r[n++] = X_FILL; r[n++] = X_SMOOTH; r[n++] = X_DISPLAY; r[n++] = X_BLOOM; r[n++] = X_BLOOM_I;
-        r[n++] = X_VIG; r[n++] = X_VIG_S; r[n++] = X_GRAIN; r[n++] = X_GRAIN_S; r[n++] = X_BACK;
+        r[n++] = X_VIG; r[n++] = X_VIG_S; r[n++] = X_GRAIN; r[n++] = X_GRAIN_S; r[n++] = X_CRT; r[n++] = X_BACK;
         break;
     case P_LAYOUT:
         for (int i = 0; i < 8; i++) r[n++] = X_MAP0 + i;
@@ -235,6 +235,7 @@ static int row_text(int id, char *l, size_t ln, char *v, size_t vn) {
     case X_VIG_S: snprintf(l, ln, "Vignette strength"); snprintf(v, vn, "%.2f", fx_vignette_strength); live = fx_vignette; break;
     case X_GRAIN: snprintf(l, ln, "Film grain"); snprintf(v, vn, "%s", onoff(fx_grain)); break;
     case X_GRAIN_S: snprintf(l, ln, "Grain strength"); snprintf(v, vn, "%.2f", fx_grain_strength); live = fx_grain; break;
+    case X_CRT: snprintf(l, ln, "CRT filter"); snprintf(v, vn, "%s", onoff(fx_crt)); break;
     case X_MAP_RESET: snprintf(l, ln, "Reset to default"); break;
     case X_RESUME: snprintf(l, ln, "Back to the game"); break;
     case X_CHEATS: snprintf(l, ln, "Cheats"); break;
@@ -311,6 +312,7 @@ static void row_change(int id, int d) {
     case X_VIG_S: fx_vignette_strength = fx_step(fx_vignette_strength, step, 0.05f, 1.0f); save_float("vignette_strength", fx_vignette_strength); break;
     case X_GRAIN: fx_grain = !fx_grain; save_int("grain", fx_grain); break;
     case X_GRAIN_S: fx_grain_strength = fx_step(fx_grain_strength, step, 0.1f, 3.0f); save_float("grain_strength", fx_grain_strength); break;
+    case X_CRT: fx_crt = !fx_crt; save_int("crt", fx_crt); break;
     case X_MAP_RESET: gopt_map_reset(); osd_show("Button layout, vibration and control type reset"); break;
     case X_CHEAT_HEALTH:
         cheat_health = !cheat_health;

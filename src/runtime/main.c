@@ -787,6 +787,11 @@ static void load_settings(void) {
         else if (!strcmp(k, "grain_strength")) fx_grain_strength = (float)atof(v);
         else if (!strcmp(k, "grain_rows")) fx_grain_rows = (float)atof(v);
         else if (!strcmp(k, "grain_refresh")) fx_grain_refresh = (float)atof(v);
+        else if (!strcmp(k, "crt")) fx_crt = atoi(v);
+        else if (!strcmp(k, "crt_curvature")) fx_crt_curvature = (float)atof(v);
+        else if (!strcmp(k, "crt_scanline")) fx_crt_scanline = (float)atof(v);
+        else if (!strcmp(k, "crt_mask")) fx_crt_mask = (float)atof(v);
+        else if (!strcmp(k, "crt_bright")) fx_crt_bright = (float)atof(v);
         else if (!strcmp(k, "loop_fade")) movie_loop_fade = atoi(v);
         else if (!strcmp(k, "scene_look")) snprintf(models_scene_look, sizeof models_scene_look, "%s", v);
         else if (!strcmp(k, "movie_60fps")) movie_hfr = atoi(v);
@@ -862,6 +867,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--no-models")) models_on = 0;
         else if (!strcmp(argv[i], "--no-smooth")) smooth_on = 0; /* remodels at the game's rate */
         else if (!strcmp(argv[i], "--no-fx")) fx_bloom = fx_vignette = fx_grain = 0; /* no picture effects */
+        else if (!strcmp(argv[i], "--crt")) fx_crt = 1;
+        else if (!strcmp(argv[i], "--no-crt")) fx_crt = 0;
         else if (!strcmp(argv[i], "--loop-fade") && i + 1 < argc) movie_loop_fade = atoi(argv[++i]); /* 0 = hard cut */
         else if (!strcmp(argv[i], "--scene-look") && i + 1 < argc) /* the scene actors' look (actors.txt "look=") */
             snprintf(models_scene_look, sizeof models_scene_look, "%s", argv[++i]);
