@@ -320,13 +320,35 @@ unsigned movie_shown_run(void) {
 }
 
 /* where this pass's movie picture lies in VRAM (scene mattes, models.c): from the 256-wide piece's vertices, the VRAM
- * x of the picture's column 0 and 320 and y of its rows 0 and 160 */
+ * x of the picture's column 0 and 320 and y of its rows 0 and 160.
+ * The same vertices say where the picture was drawn on the screen. USA puts the 160-line picture on display rows
+ * 40..200; Europe draws it 8 lines lower (48..208) inside the same 240-line display. The layout follows the quad,
+ * so the strips above and below it stay the HUD and the bottom of the movie is not drawn a second time. */
 static int piece_r = -1, piece_rx, piece_ry;
 static float bg_rect[4];
 static uint32_t bg_rect_serial;
 static int bg_rect_ok;
+static int movie_view_y0[2], movie_view_y1[2], movie_view_ok[2];
+int movie_view_span(int fb, int *y0, int *y1) {
+    fb &= 1;
+    if (!movie_view_ok[fb]) return 0;
+    *y0 = movie_view_y0[fb];
+    *y1 = movie_view_y1[fb];
+    return 1;
+}
 void movie_piece_vertices(int nv, const int *x, const int *y, const int *u, const int *v, int tx, int ty) {
     if (piece_r != 0) return;
+    int sy0 = y[0], sy1 = y[0];
+    for (int i = 1; i < nv; i++) {
+        if (y[i] < sy0) sy0 = y[i];
+        if (y[i] > sy1) sy1 = y[i];
+    }
+    if (sy1 - sy0 >= 120 && sy1 - sy0 <= 180) {
+        int slot = sy0 >= 256;
+        movie_view_y0[slot] = sy0;
+        movie_view_y1[slot] = sy1;
+        movie_view_ok[slot] = 1;
+    }
     int a = 0, b = 0, c = 0, d = 0; /* the vertices of the least and greatest column, row */
     for (int i = 1; i < nv; i++) {
         if (u[i] < u[a]) a = i;
@@ -604,6 +626,7 @@ void game_state_loaded(void) {
     buf_movie[0] = buf_movie[1] = -1; buf_frame[0] = buf_frame[1] = 0;
     buf_state[0] = buf_state[1] = 0;
     movie_fb_native[0] = movie_fb_native[1] = 0;
+    movie_view_ok[0] = movie_view_ok[1] = 0; /* the screen layout measures the next picture */
     fb_draw_frame[0] = fb_draw_frame[1] = fb_room_frame[0] = fb_room_frame[1] = -1; /* the screen layout: the game's next pass */
     /* 60 fps room movies: presentation only, not in the state. The picture in each buffer is set below; the sub-step
      * clock starts at the next pass (the window is held for two flips after a load anyway) */
